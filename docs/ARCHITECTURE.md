@@ -1,6 +1,6 @@
 # Leafs Ticket Draft — Architecture Overview
 
-*A plain-language summary of how the app is built and how its data is managed. Last updated: 2026-11-20.*
+*A plain-language summary of how the app is built and how its data is managed. Last updated: 2026-12-10.*
 
 > Keep this document current: any change to the app's components, data storage, dependencies, hosting or live-update approach must be reflected here (see `CLAUDE.md`). For full technical detail see §10 of [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
@@ -11,7 +11,7 @@ A **full-stack** web app — browser front end, server back end and database —
   Browser (phone / computer)                Server (one Node.js process)                 Storage
  ┌──────────────────────────┐   HTTPS   ┌───────────────────────────────────┐   ┌────────────────────────┐
  │ Single-page app          │──JSON────▶│ Express web server                │──▶│ SQLite file            │
- │ index.html, app.js,      │◀──────────│  • 44 API routes                  │   │ data/draftboard.db     │
+ │ index.html, app.js,      │◀──────────│  • 46 API routes                  │   │ data/draftboard.db     │
  │ app.css (no framework)   │           │  • draft engine, clock, trades    │   └────────────────────────┘
  │                          │◀──live────│  • live-update hub (SSE)          │   ┌────────────────────────┐
  │ EventSource (live feed)  │  updates  │  • suggestion scoring             │──▶│ Bundled files:         │
@@ -31,7 +31,7 @@ A **full-stack** web app — browser front end, server back end and database —
 - **Phone layout** is handled in the same files (a phone-only section of `app.css`).
 
 ## 2. Back end — the server
-- **Node.js 22 + Express 5**: serves the front-end files and the JSON API (44 routes).
+- **Node.js 22 + Express 5**: serves the front-end files and the JSON API (46 routes).
 - **Rules are enforced here**, not just in the browser:
   - **Accounts and security:** invite-code sign-up; passwords stored hashed (scrypt), never in plain text; 30-day login via a secure, HttpOnly session cookie; single-use password-reset links.
   - **Permissions:** partner vs commissioner (several commissioners allowed, at least one always kept).
@@ -39,7 +39,7 @@ A **full-stack** web app — browser front end, server back end and database —
   - **Clock:** the server stores *when* a pick went on the clock and how long it has been paused, rather than counting itself — so it stays accurate across restarts.
   - **Trades, history imports and suggestion scoring** (`src/suggest.js`) — suggestions are only ever calculated for the person asking.
 - **Timers** end time outs on schedule even if nobody has the board open (re-armed if the server restarts).
-- **Email** via nodemailer once a mail account is configured; until then messages go to the server log.
+- **Email** via nodemailer, sent from **TicketTracker.Notification@gmail.com** through Gmail (using a Gmail App Password) once configured; until then messages go to the server log. Commissioners can check the setup with a test email on the Partners page.
 
 **Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email).
 
@@ -67,8 +67,8 @@ A **full-stack** web app — browser front end, server back end and database —
 |---|---|
 | Software | **Node.js 22.13+** only. `npm install` adds just two libraries: **express** and **nodemailer**. |
 | Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. A `Dockerfile` and Fly.io config are included (Toronto region, ~US$2–5/month). |
-| Settings (optional) | Invite code, mail account (`SMTP_URL`), site address (`APP_URL`), logo source (`LOGO_URL`), port, database location. |
-| External services | NHL logo images and Google Fonts (loaded by the browser); an email provider if email is wanted. |
+| Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, mail account (`SMTP_USER` + `SMTP_PASS`), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
+| External services | NHL logo images and Google Fonts (loaded by the browser); Gmail (SMTP) for notifications. |
 
 ## 5. Why it's built this way
 - **Good fit for a handful of partners:** cheap to host, nothing to administer, one file to back up, very few dependencies to keep up to date.

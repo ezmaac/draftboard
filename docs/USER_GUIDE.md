@@ -1,6 +1,6 @@
 # 🍁 Leafs Ticket Draft — User Guide
 
-*For the ticket partners. Last updated: 2026-11-23.*
+*For the ticket partners. Last updated: 2026-12-10.*
 
 Leafs Ticket Draft is our private website for splitting the Maple Leafs season tickets. It replaces the Ticket Tracker spreadsheet: we draft games on a shared board, trade afterwards, and keep every year's results back to 2002-03.
 
@@ -233,6 +233,8 @@ Tip: add the site to your home screen (Share → Add to Home Screen) for one-tap
 - **Games…** — fill in dates, times, opponents, prices and notes; add a game; remove an unpicked one before the draft starts.
 
 ### Partners (menu → Partners)
+**Email notifications:** the panel at the bottom shows whether email is set up and which address it sends from (**TicketTracker.Notification@gmail.com**). Tap **Send test email to me** to check it works — it shows ✅ or the reason it failed. Setting it up is a one-time server step (see the README, "Email notifications").
+
 **More than one commissioner:** use **Make commissioner** to add a backup who can run the draft if you're away — they get all the same controls. There must always be at least one commissioner.
 
 **Activate / Deactivate** (inactive partners can't log in and aren't offered for new drafts; history stays), **Make / Remove commissioner**, **Reset password** (gives you a link to send by text; also emailed if possible), **Delete** (people with history keep their name on past results).
@@ -261,4 +263,4 @@ Match the spreadsheet names (**Q, Abela, Pope**) to accounts and import the seas
 
 **The logos don't show.** They load from the NHL's website; if one can't load, the tile just shows the name.
 
-**I'm not getting emails.** Check your email on your Profile and that "Email me…" is ticked. If email isn't set up on the server yet, the commissioner can still send reminders and reset links by text.
+**I'm not getting emails.** Emails come from **TicketTracker.Notification@gmail.com** — check your spam folder and mark it "Not spam". Also check your email on your Profile and that "Email me…" is ticked. If email isn't set up on the server yet, the commissioner can still send reminders and reset links by text.

@@ -35,18 +35,37 @@ npm start           # http://localhost:3000
 
 The **first account created becomes the commissioner**, who creates, starts and deletes drafts and imports history.
 
+### Settings (`.env` file)
+Settings are environment variables. The easiest way to set them on your computer: copy **`.env.example`** to **`.env`** in the project folder and fill it in — `npm start` reads it automatically. `.env` holds passwords, so it is ignored by git and must never be committed or shared. On a host such as Fly.io, use `fly secrets set NAME=value` instead.
+
 | Env var | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
 | `INVITE_CODE` | `goleafsgo` | Code needed to sign up. **Change it** (see below). |
 | `DB_FILE` | `data/draftboard.db` | SQLite database file |
 | `APP_URL` | `http://localhost:PORT` | Public URL, used for links in emails |
-| `SMTP_URL` | *(unset)* | e.g. `smtps://you%40gmail.com:APP_PASSWORD@smtp.gmail.com`. Unset = emails are only printed to the server log. |
-| `MAIL_FROM` | `Leafs Ticket Draft <no-reply@localhost>` | Sender address |
+| `SMTP_USER` | *(unset)* | Email account that sends notifications, e.g. `TicketTracker.Notification@gmail.com` |
+| `SMTP_PASS` | *(unset)* | That account's **Gmail App Password** (16 letters; spaces are ignored) — *not* its normal password |
+| `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `465` | Only needed for a non-Gmail provider |
+| `SMTP_URL` | *(unset)* | Alternative to the above: one URL, e.g. `smtps://user%40gmail.com:APP_PASSWORD@smtp.gmail.com` |
+| `MAIL_FROM` | `Leafs Ticket Draft <SMTP_USER>` | Sender name/address shown in emails |
+
+With no email settings, emails are only written to the server log.
+
+### Email notifications (Gmail)
+1. Sign in to the Gmail account (`TicketTracker.Notification@gmail.com`) → **Google Account → Security** → turn on **2-Step Verification**.
+2. Still under Security, open **App passwords** (or search "App passwords" in the account settings), create one named e.g. "Leafs Ticket Draft", and copy the 16-letter password. Google shows it only once.
+3. Put it in the settings — never in the code or a chat:
+   - **On your computer:** in `.env` set `SMTP_USER=TicketTracker.Notification@gmail.com` and `SMTP_PASS=<the app password>`, then restart (`npm start`).
+   - **On Fly.io:** `fly secrets set SMTP_USER=TicketTracker.Notification@gmail.com SMTP_PASS="<the app password>" APP_URL=https://<app>.fly.dev`
+4. Set `APP_URL` to the address partners use, so links in emails work.
+5. In the app, go to **Partners → Email notifications → Send test email to me**. It shows ✅ or the exact error (e.g. a wrong app password). Check the spam folder the first time and mark it "Not spam".
+
+If the app password is ever exposed, revoke it in the same App passwords screen and create a new one.
 
 ### Changing the invite code
 The invite code is a server setting — it is not shown or editable inside the app (so it can't leak from a partner's screen). It is only needed when someone **signs up**; changing it never affects existing accounts.
-- **Running on your computer:** start the app with the new code, e.g. `INVITE_CODE=MyNewCode npm start` (Windows PowerShell: `$env:INVITE_CODE="MyNewCode"; npm start`), or put `INVITE_CODE=MyNewCode` in your environment.
+- **Running on your computer:** set `INVITE_CODE=MyNewCode` in your `.env` file and restart (or one-off: `INVITE_CODE=MyNewCode npm start`; Windows PowerShell: `$env:INVITE_CODE="MyNewCode"; npm start`).
 - **Hosted on Fly.io:** `fly secrets set INVITE_CODE=MyNewCode` — Fly restarts the app with the new code.
 - **Other hosts:** set the `INVITE_CODE` environment variable in the host's settings and restart.
 
@@ -90,7 +109,7 @@ Partners in different places need the app on the internet. It's a single Node pr
 ```bash
 fly launch --copy-config --no-deploy        # pick a unique app name
 fly volumes create draftboard_data --region yyz --size 1
-fly secrets set INVITE_CODE=... APP_URL=https://<app>.fly.dev SMTP_URL=... MAIL_FROM="Leafs Draft <you@gmail.com>"
+fly secrets set INVITE_CODE=... APP_URL=https://<app>.fly.dev SMTP_USER=TicketTracker.Notification@gmail.com SMTP_PASS="<gmail app password>"
 fly deploy
 ```
 Other options: Render or Railway (needs a paid plan with a disk), or any small VPS using the `Dockerfile`. Back up the SQLite file occasionally (`fly ssh sftp get /data/draftboard.db`).

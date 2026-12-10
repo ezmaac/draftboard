@@ -250,8 +250,10 @@
               </div></td></tr>`).join('')}</tbody>
           </table></div>
         </div>
+        <div class="panel" id="mailPanel"><h2>Email notifications</h2><p class="muted small">Checking…</p></div>
         ${removed.length ? `<div class="panel"><h2>Removed profiles</h2><p class="muted small">Kept by name only so past draft results stay complete: ${removed.map(u => esc(u.display_name)).join(', ')}.</p></div>` : ''}
       </div>`;
+    renderMailPanel(seq);
     const byId = Object.fromEntries(users.map(u => [u.id, u]));
     $app.querySelectorAll('[data-act]').forEach(b => (b.onclick = async () => {
       const u = byId[b.dataset.id], act = b.dataset.act;
@@ -280,6 +282,26 @@
         route();
       } catch (e) { toast(e.message, true); }
     }));
+  }
+
+  async function renderMailPanel(seq) {
+    const st = await api('GET', '/api/mail/status').catch(() => null);
+    const el = $app.querySelector('#mailPanel');
+    if (seq !== routeSeq || !el || !st) return;
+    el.innerHTML = `<h2>Email notifications</h2>
+      ${st.enabled ? `<p>✅ Sending from <b>${esc(st.from)}</b>. Links in emails point to <code>${esc(st.app_url)}</code>.</p>`
+        : `<p>⚠️ Not set up — emails are only written to the server log. Set <code>SMTP_USER</code> and <code>SMTP_PASS</code> (a Gmail App Password) on the server; see the README, “Email notifications”.</p>`}
+      <div class="row"><button class="btn" id="mailTest" ${st.enabled ? '' : 'disabled'}>Send test email to me</button>
+        <span class="small muted">${state.me.email ? `Goes to ${esc(state.me.email)}` : 'Add your email on your Profile first'}</span></div>
+      <p class="small" id="mailResult"></p>`;
+    el.querySelector('#mailTest').onclick = async () => {
+      const out = el.querySelector('#mailResult'); out.textContent = 'Sending…'; out.className = 'small muted';
+      try {
+        const r = await api('POST', '/api/mail/test');
+        out.className = r.ok ? 'small' : 'small error';
+        out.textContent = r.ok ? `✅ Sent to ${r.to} — check the inbox (and spam folder).` : `❌ Couldn’t send: ${r.error}`;
+      } catch (e) { out.className = 'small error'; out.textContent = `❌ ${e.message}`; }
+    };
   }
 
   // ------------------------------------------------------------ home (drafts list)

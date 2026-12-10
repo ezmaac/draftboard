@@ -5,8 +5,8 @@
   "description": "Toronto Maple Leafs season ticket draft board for ticket partners",
   "main": "server.js",
   "scripts": {
-    "start": "node --no-warnings server.js",
-    "dev": "node --no-warnings --watch server.js"
+    "start": "node --no-warnings --env-file-if-exists=.env server.js",
+    "dev": "node --no-warnings --env-file-if-exists=.env --watch server.js"
   },
   "engines": {
     "node": ">=22.13"

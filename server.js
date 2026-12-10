@@ -335,6 +335,16 @@ app.post('/api/password/reset', (req, res) => {
   res.json({ user: publicUser(getUser(u.id)) });
 });
 
+// ---------------------------------------------------------------- email status / test (commissioner)
+
+app.get('/api/mail/status', auth, admin, (_req, res) => res.json(mail.status()));
+app.post('/api/mail/test', auth, admin, async (req, res) => {
+  if (!req.user.email) fail(400, 'Add your email address on your Profile first');
+  const r = await mail.send(req.user.email, '🍁 Test email from Leafs Ticket Draft',
+    `Hi ${req.user.display_name},\n\nEmail notifications are working. Partners will get "you're on the clock", trade and password-reset emails from this address.`);
+  res.json({ ...r, to: req.user.email, ...mail.status() });
+});
+
 // ---------------------------------------------------------------- partner management (commissioner)
 
 const activeAdmins = () => db.prepare('SELECT COUNT(*) c FROM users WHERE is_admin = 1 AND active = 1 AND deleted_at IS NULL').get().c;

@@ -2,7 +2,7 @@
 
 > **Purpose of this document.** A complete, self-contained specification for (re)building the Leafs Ticket Draft web application. Give it to an AI coding assistant (Claude Code, Antigravity, etc.) or a developer, together with the data files listed in §14, and ask them to build the app. It describes *what* the app must do and the decisions already made, plus the reference architecture of the current build.
 >
-> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-11-23 (show/hide password toggle; invite code management).
+> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (Gmail email settings, test email, .env file).
 
 ---
 
@@ -169,7 +169,7 @@ Navigation (top bar): **Drafts · History · Trades · Partners** (commissioner 
 8. **Draft results** — notes (freebie, spreadsheet notes, order origin), draft order, one panel per partner (games/picks, Fri–Sun, value, avg pick, longest; list of games with **pick # and ticket cost**, ⇄ via trade), **Results by round** grid (only when order recorded and each partner has ≤1 pick per round), **Pick log** (or "Games by date" when order unknown): #, Rd.Pick (regular rounds only), partner (and "entered by commissioner"), game, price, time taken, picked at; **Not drafted** list.
 9. **Import past drafts** (commissioner) — **Ticket Tracker history** panel (map spreadsheet names Q/Abela/Pope to accounts; table of seasons with picks, order, recorded?, notes; import selected; optional re-import) and **single CSV import**.
 10. **Trades** — propose (draft, partner, two checklists of upcoming games with values, message, live value summary), open requests (accept/decline/withdraw), trade history.
-11. **Partners** (commissioner) — note that several commissioners are allowed (at least one); table: partner, username, email, drafts count, role, status; actions Activate/Deactivate, Make/Remove commissioner, Reset password (shows a copyable link; also emailed if possible), Delete. Removed profiles listed.
+11. **Partners** (commissioner) — an **Email notifications** panel (status, sender, link base, Send test email to me); note that several commissioners are allowed (at least one); table: partner, username, email, drafts count, role, status; actions Activate/Deactivate, Make/Remove commissioner, Reset password (shows a copyable link; also emailed if possible), Delete. Removed profiles listed.
 12. **Profile** — display name, email, email-notification toggle, favourite Leaf, board colour; change password; **Draft preferences** (§4.1); "My drafts" table (games held, value, avg pick time, draft slot).
 
 ## 6. Data import
@@ -245,7 +245,9 @@ Tiles use the team's main colour, a stripe in the second colour and the given te
 - **Phones (≤700px):** compact top bar with ☰; on the board the top bar scrolls away and a slim sticky header holds clock, round/pick, who's on the clock and a ⋯ menu (pause, reminder, commissioner controls, games, results), plus a line with next up and presence dots; search + **Filters (count)** button opening the filter panel; games as a **two-column list** with sticky month/round headings; a large floating **Draft** button naming the selected game; dialogs as bottom sheets; ticker hidden. Desktop layout unchanged by these rules. No horizontal page scroll at 390px.
 
 ## 9. Notifications (email)
-- SMTP via env `SMTP_URL` (e.g. `smtps://user:app-password@smtp.gmail.com`), `MAIL_FROM`, links built from `APP_URL`. Without `SMTP_URL`, messages are written to the server log.
+- SMTP configured either by `SMTP_USER` + `SMTP_PASS` (Gmail by default: host `smtp.gmail.com`, port 465 TLS; overridable with `SMTP_HOST`/`SMTP_PORT`; spaces in the password are stripped because Gmail displays App Passwords in groups of four) **or** a single `SMTP_URL`. Sender `MAIL_FROM` (default `Leafs Ticket Draft <SMTP_USER>`); links built from `APP_URL`. Without either, messages are written to the server log. Sending never crashes a request; failures are logged and returned.
+- The project's notification account is **TicketTracker.Notification@gmail.com**, using a Gmail **App Password** (requires 2-Step Verification). Secrets live only in the environment (`.env` locally — git-ignored — or host secrets), never in code.
+- **Commissioner email check** (Partners page): shows whether email is set up, the sender address and the link base (`APP_URL`), and a **Send test email to me** button that reports success or the exact error.
 - Emails: on the clock (email drafts; start and after each pick), reminder, trade proposed, trade accepted/declined, password reset (self-service and commissioner). Each user can turn notifications off (password resets always send).
 
 ## 10. Reference architecture (current build)
@@ -267,6 +269,7 @@ Tiles use the team's main colour, a stripe in the second colour and the given te
 
 ### 10.2 API (JSON; all under `/api` except `/healthz`)
 Auth: `POST register | login | logout`, `GET/PUT me`, `GET/PUT me/prefs`, `PUT me/password`, `POST password/forgot | password/reset`.
+Email (commissioner): `GET mail/status`, `POST mail/test`.
 Partners (commissioner): `GET users` (any user), `PUT users/:id` {active, is_admin}, `DELETE users/:id`, `POST users/:id/reset-link`.
 Reference: `GET teams`, `GET schedules`, `POST schedule/preview` {source bundled|csv|none|sample}.
 Drafts: `GET drafts`, `POST drafts` (season: games; playoff: rounds + playoff_order), `GET drafts/next-order`, `GET drafts/playoff-prior?season=&before=`, `GET drafts/:id`, `GET drafts/:id/suggestion`, `DELETE drafts/:id`, `POST drafts/:id/start | pick {game_id} | pause | undo | nudge | control {action: reset_clock|restart|reset} | timeout {action: start|end}`, `PUT drafts/:id/settings {timeout_secs, warn_secs}`, `PUT drafts/:id/order {user_ids, playoff_order}`, `POST drafts/:id/games`, `PUT/DELETE drafts/:id/games/:gid`.
@@ -281,8 +284,13 @@ Live: `GET events/:key` (SSE).
 | `INVITE_CODE` | `goleafsgo` | Sign-up code (change it) |
 | `DB_FILE` | `data/draftboard.db` | SQLite file |
 | `APP_URL` | `http://localhost:PORT` | Public URL for email links |
-| `SMTP_URL` | — | Outgoing mail; unset = log only |
-| `MAIL_FROM` | `Leafs Ticket Draft <no-reply@localhost>` | Sender |
+| `SMTP_USER` | — | Sending account (e.g. TicketTracker.Notification@gmail.com) |
+| `SMTP_PASS` | — | Its Gmail App Password (spaces ignored) |
+| `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / 465 | Non-Gmail providers only |
+| `SMTP_URL` | — | Alternative single-URL mail setting; none set = log only |
+| `MAIL_FROM` | `Leafs Ticket Draft <SMTP_USER>` | Sender |
+
+Settings can be placed in a git-ignored **`.env`** file (template: `.env.example`); `npm start` loads it via Node's `--env-file-if-exists`.
 | `LOGO_URL` | NHL logo CDN template | Team logo images; empty = off |
 
 ## 12. Deployment
@@ -304,6 +312,7 @@ A rebuild is complete when all of these work:
 10. Preferences save privately; suggestion appears only for that partner, respects avoided dates, updates after picks, disappears when preferences are cleared.
 11. Phone layout at 390px: no horizontal scroll, games visible on first screen, floating Draft button.
 12. Password reset via emailed link and via commissioner link (single use, 2 hours).
+13. With `SMTP_USER`/`SMTP_PASS` set, **Send test email to me** delivers a message from the configured sender; with a wrong setting it shows the error; with none, the panel says email isn't set up.
 
 ## 14. Data files to supply with this document
 - `schedules/TML_2026-2027.csv` — official 2026-27 home schedule (Type, Month, Day, Date, Team, Time, Price, TimeStamp, …).
