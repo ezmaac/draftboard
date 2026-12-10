@@ -39,7 +39,7 @@ A **full-stack** web app — browser front end, server back end and database —
   - **Clock:** the server stores *when* a pick went on the clock and how long it has been paused, rather than counting itself — so it stays accurate across restarts.
   - **Trades, history imports and suggestion scoring** (`src/suggest.js`) — suggestions are only ever calculated for the person asking.
 - **Timers** end time outs on schedule even if nobody has the board open (re-armed if the server restarts), and a once-a-minute job sends **automatic reminder emails** to whoever has been on the clock too long (`src/reminders.js`).
-- **Email** via nodemailer, sent from **TicketTracker.Notification@gmail.com** through Gmail (using a Gmail App Password) once configured; until then messages go to the server log. Commissioners can check the setup with a test email on the Partners page.
+- **Email**: on the live site via **Resend**, an email service called over HTTPS (Railway blocks SMTP on its Free/Hobby plans), sent from **notifications@ticketdraft.ca** with replies going to **TicketTracker.Notification@gmail.com**. Gmail over SMTP (nodemailer) also works when running on your own computer. Unconfigured, messages go to the server log. Commissioners can check the setup with a test email on the Partners page.
 
 **Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email) · `src/ratelimit.js` (sign-in protection) · `src/reminders.js` (reminder timing) · `test/` (automated tests).
 
@@ -66,9 +66,9 @@ A **full-stack** web app — browser front end, server back end and database —
 | Need | Detail |
 |---|---|
 | Software | **Node.js 22.13+** only. `npm install` adds just two libraries: **express** and **nodemailer**. |
-| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway at https://ticketdraft.ca**, built from the included `Dockerfile`, with the database on a Railway volume (`leafs-ticket-draft-volume`, mounted where `DB_FILE` points — `/data` by default) and scheduled volume backups. Settings are Railway service Variables. Note: Railway allows outbound SMTP (Gmail) only on its Pro plan and above. A Fly.io config is also included as an alternative. |
-| Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, mail account (`SMTP_USER` + `SMTP_PASS`), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
-| External services | NHL logo images and Google Fonts (loaded by the browser); Gmail (SMTP) for notifications. |
+| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway at https://ticketdraft.ca**, built from the included `Dockerfile`, with the database on a Railway volume (`leafs-ticket-draft-volume`, mounted where `DB_FILE` points — `/data` by default) and scheduled volume backups. Settings are Railway service Variables. Railway allows SMTP only on Pro and above, so email goes through Resend. A Fly.io config is also included as an alternative. |
+| Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, email (`RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` on Railway; or Gmail `SMTP_USER` + `SMTP_PASS` locally), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
+| External services | NHL logo images and Google Fonts (loaded by the browser); Resend (email over HTTPS, free plan) for notifications, with DNS records on ticketdraft.ca; Gmail SMTP for local use. |
 
 ## 5. Why it's built this way
 - **Good fit for a handful of partners:** cheap to host, nothing to administer, one file to back up, very few dependencies to keep up to date.

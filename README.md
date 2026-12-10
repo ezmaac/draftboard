@@ -45,15 +45,33 @@ Settings are environment variables. The easiest way to set them on your computer
 | `INVITE_CODE` | `goleafsgo` | Code needed to sign up. **Change it** (see below). |
 | `DB_FILE` | `data/draftboard.db` | SQLite database file |
 | `APP_URL` | `http://localhost:PORT` | Public URL, used for links in emails |
-| `SMTP_USER` | *(unset)* | Email account that sends notifications, e.g. `TicketTracker.Notification@gmail.com` |
+| `RESEND_API_KEY` | *(unset)* | **Resend** API key — the way to send email on Railway (used first if set) |
+| `MAIL_FROM` | Resend: `Leafs Ticket Draft <notifications@ticketdraft.ca>`; SMTP: `Leafs Ticket Draft <SMTP_USER>` | Sender name/address shown in emails (with Resend it must be on your verified domain) |
+| `MAIL_REPLY_TO` | *(unset)* | Where replies go, e.g. `TicketTracker.Notification@gmail.com` |
+| `SMTP_USER` | *(unset)* | SMTP (e.g. Gmail) account, for running on your own computer — e.g. `TicketTracker.Notification@gmail.com` |
 | `SMTP_PASS` | *(unset)* | That account's **Gmail App Password** (16 letters; spaces are ignored) — *not* its normal password |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `465` | Only needed for a non-Gmail provider |
 | `SMTP_URL` | *(unset)* | Alternative to the above: one URL, e.g. `smtps://user%40gmail.com:APP_PASSWORD@smtp.gmail.com` |
-| `MAIL_FROM` | `Leafs Ticket Draft <SMTP_USER>` | Sender name/address shown in emails |
 
-With no email settings, emails are only written to the server log.
+With no email settings, emails are only written to the server log. If both Resend and SMTP are set, Resend is used.
 
-### Email notifications (Gmail)
+### Email notifications with Resend (use this on Railway)
+Railway blocks SMTP (Gmail) on its Free, Trial and Hobby plans, so the live site sends through **Resend**, an email service used over HTTPS. Emails come from **`notifications@ticketdraft.ca`**; replies go to **TicketTracker.Notification@gmail.com**. The free plan (100 emails/day, 3,000/month) is far more than the draft needs.
+1. Sign up at **resend.com** (free) — using the TicketTracker.Notification@gmail.com address keeps everything in one place.
+2. **Domains → Add domain → `ticketdraft.ca`.** Resend lists a few DNS records (TXT/MX, for SPF and DKIM). Add them exactly as shown wherever ticketdraft.ca's DNS is managed (your domain registrar, or Cloudflare). Wait until Resend shows the domain as **Verified** — minutes to a few hours.
+3. **API Keys → Create API key** with *Sending access* (it starts with `re_`). Copy it — Resend shows it only once.
+4. In Railway → app service → **Variables** (Raw Editor), add:
+   ```
+   RESEND_API_KEY=re_...your key...
+   MAIL_FROM=Leafs Ticket Draft <notifications@ticketdraft.ca>
+   MAIL_REPLY_TO=TicketTracker.Notification@gmail.com
+   ```
+   Seal `RESEND_API_KEY` if Railway offers it, then redeploy.
+5. On ticketdraft.ca: **Partners → Email notifications** should say "Sending via **Resend**". Click **Send test email to me** — it shows ✅ or Resend's exact error (e.g. "domain is not verified").
+
+If the key is ever exposed, delete it in Resend and create a new one. The `notifications@` address doesn't need a real mailbox — it only sends; replies go to the Gmail address.
+
+### Email notifications with Gmail (SMTP) — on your own computer
 1. Sign in to the Gmail account (`TicketTracker.Notification@gmail.com`) → **Google Account → Security** → turn on **2-Step Verification**.
 2. Still under Security, open **App passwords** (or search "App passwords" in the account settings), create one named e.g. "Leafs Ticket Draft", and copy the 16-letter password. Google shows it only once.
 3. Put it in the settings — never in the code or a chat:
@@ -114,12 +132,13 @@ Railway builds the app from the included `Dockerfile` automatically. Railway has
    ```
    APP_URL=https://ticketdraft.ca
    INVITE_CODE=<your invite code>
-   SMTP_USER=TicketTracker.Notification@gmail.com
-   SMTP_PASS=<gmail app password>
+   RESEND_API_KEY=<resend api key>
+   MAIL_FROM=Leafs Ticket Draft <notifications@ticketdraft.ca>
+   MAIL_REPLY_TO=TicketTracker.Notification@gmail.com
    ```
-   Leave `PORT` unset (Railway sets it). Seal `SMTP_PASS` if Railway offers it. Save, then redeploy.
+   Leave `PORT` unset (Railway sets it). Seal `RESEND_API_KEY` if Railway offers it. Save, then redeploy. (Set up Resend first — see "Email notifications with Resend".)
 4. **Check email:** on the live site, **Partners → Email notifications → Send test email to me**.
-   ⚠️ **Railway blocks outbound SMTP (Gmail) on the Free, Trial and Hobby plans** — it works only on **Pro** and above (redeploy after upgrading). On Hobby the test email fails with a connection/timeout error; the alternative is an email service with an HTTPS API (e.g. Resend, Postmark, Mailgun), which Railway recommends on every plan. See [Railway: Outbound Networking](https://docs.railway.com/networking/outbound-networking).
+   Why Resend and not Gmail: **Railway blocks outbound SMTP on the Free, Trial and Hobby plans** (Pro and above only), and recommends HTTPS email services on every plan — see [Railway: Outbound Networking](https://docs.railway.com/networking/outbound-networking).
 5. **Domain:** ticketdraft.ca is attached as a custom domain (HTTPS is automatic).
 6. Deploys happen when the connected GitHub branch changes; make sure Railway is watching the branch you merge into.
 

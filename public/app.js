@@ -311,8 +311,8 @@
     const el = $app.querySelector('#mailPanel');
     if (seq !== routeSeq || !el || !st) return;
     el.innerHTML = `<h2>Email notifications</h2>
-      ${st.enabled ? `<p>✅ Sending from <b>${esc(st.from)}</b>. Links in emails point to <code>${esc(st.app_url)}</code>.</p>`
-        : `<p>⚠️ Not set up — emails are only written to the server log. Set <code>SMTP_USER</code> and <code>SMTP_PASS</code> (a Gmail App Password) on the server; see the README, “Email notifications”.</p>`}
+      ${st.enabled ? `<p>✅ Sending via <b>${st.provider === 'resend' ? 'Resend' : 'SMTP (Gmail)'}</b> from <b>${esc(st.from)}</b>${st.reply_to ? `; replies go to <b>${esc(st.reply_to)}</b>` : ''}. Links in emails point to <code>${esc(st.app_url)}</code>.</p>`
+        : `<p>⚠️ Not set up — emails are only written to the server log. On Railway set <code>RESEND_API_KEY</code> (see the README, “Email notifications”); on your own computer Gmail’s <code>SMTP_USER</code>/<code>SMTP_PASS</code> also work.</p>`}
       <div class="row"><button class="btn" id="mailTest" ${st.enabled ? '' : 'disabled'}>Send test email to me</button>
         <span class="small muted">${state.me.email ? `Goes to ${esc(state.me.email)}` : 'Add your email on your Profile first'}</span></div>
       <p class="small" id="mailResult"></p>`;

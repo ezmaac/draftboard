@@ -48,6 +48,24 @@ async function startMailSink() {
   return { port, messages, close: () => server.close() };
 }
 
+/** Fake Resend API: records each POST /emails; set `fail` to { status, message } to simulate an error. */
+async function startFakeResend() {
+  const http = require('node:http');
+  const state = { requests: [], fail: null };
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => (body += c));
+    req.on('end', () => {
+      state.requests.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : null });
+      res.setHeader('Content-Type', 'application/json');
+      if (state.fail) { res.statusCode = state.fail.status; res.end(JSON.stringify({ message: state.fail.message })); return; }
+      res.end(JSON.stringify({ id: `email_${state.requests.length}` }));
+    });
+  });
+  const port = await new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
+  return { url: `http://127.0.0.1:${port}`, state, close: () => server.close() };
+}
+
 /** Start the app. Returns { url, stop }. */
 async function startServer(env = {}) {
   const port = await freePort();
@@ -92,4 +110,4 @@ function client(url) {
   };
 }
 
-module.exports = { startServer, startMailSink, client, sleep };
+module.exports = { startServer, startMailSink, startFakeResend, client, sleep };

@@ -1,7 +1,7 @@
 // End-to-end API tests against a real server with a throwaway database and a fake mail server.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, startMailSink, client, sleep } = require('./helpers');
+const { startServer, startMailSink, startFakeResend, client, sleep } = require('./helpers');
 
 let srv, sink, mark, roba, robp;
 const SCHEDULE = { source: 'bundled', file: 'TML_2026-2027.csv' };
@@ -202,5 +202,43 @@ describe('history', () => {
     const sum = (await mark.get('/api/history/summary'))._data.filter(x => x.season === '2026-27' && x.kind === 'season' && x.source === 'import');
     const v = Object.fromEntries(sum.map(x => [x.user_id, x.value]));
     assert.deepEqual([v[1], v[2], v[3]], [3732, 3708, 3940]);
+  });
+});
+
+describe('email via Resend', () => {
+  let rs, app, admin;
+  before(async () => {
+    rs = await startFakeResend();
+    app = await startServer({ RESEND_API_KEY: 're_test_123', RESEND_API_URL: rs.url, MAIL_REPLY_TO: 'TicketTracker.Notification@gmail.com',
+      SMTP_USER: 'ignored@gmail.com', SMTP_PASS: 'ignored' });   // Resend takes priority over SMTP
+    admin = client(app.url); await admin.signup('boss', 'Boss');
+  });
+  after(async () => { await app?.stop(); rs?.close(); });
+
+  it('reports Resend as the provider with the ticketdraft.ca sender and Gmail reply-to', async () => {
+    const st = await admin.get('/api/mail/status');
+    assert.equal(st.provider, 'resend');
+    assert.equal(st.from, 'Leafs Ticket Draft <notifications@ticketdraft.ca>');
+    assert.equal(st.reply_to, 'TicketTracker.Notification@gmail.com');
+  });
+
+  it('sends the test email through the Resend API', async () => {
+    const r = await admin.post('/api/mail/test');
+    assert.equal(r.ok, true, r.error);
+    const req = rs.state.requests.at(-1);
+    assert.equal(req.method, 'POST'); assert.equal(req.url, '/emails');
+    assert.equal(req.auth, 'Bearer re_test_123');
+    assert.deepEqual(req.body.to, ['boss@example.com']);
+    assert.equal(req.body.from, 'Leafs Ticket Draft <notifications@ticketdraft.ca>');
+    assert.equal(req.body.reply_to, 'TicketTracker.Notification@gmail.com');
+    assert.match(req.body.text, /Email notifications are working/);
+  });
+
+  it("shows Resend's error message when sending fails", async () => {
+    rs.state.fail = { status: 403, message: 'The ticketdraft.ca domain is not verified.' };
+    const r = await admin.post('/api/mail/test');
+    rs.state.fail = null;
+    assert.equal(r.ok, false);
+    assert.match(r.error, /Resend 403: The ticketdraft\.ca domain is not verified/);
   });
 });

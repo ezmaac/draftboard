@@ -235,7 +235,7 @@ Tip: add the site to your home screen (Share → Add to Home Screen) for one-tap
 - **Games…** — fill in dates, times, opponents, prices and notes; add a game; remove an unpicked one before the draft starts.
 
 ### Partners (menu → Partners)
-**Email notifications:** the panel at the bottom shows whether email is set up and which address it sends from (**TicketTracker.Notification@gmail.com**). Tap **Send test email to me** to check it works — it shows ✅ or the reason it failed. Setting it up is a one-time server step (see the README, "Email notifications").
+**Email notifications:** the panel at the bottom shows whether email is set up and which service and address it sends from (**notifications@ticketdraft.ca** via Resend; replies go to TicketTracker.Notification@gmail.com). Tap **Send test email to me** to check it works — it shows ✅ or the reason it failed. Setting it up is a one-time server step (see the README, "Email notifications").
 
 **More than one commissioner:** use **Make commissioner** to add a backup who can run the draft if you're away — they get all the same controls. There must always be at least one commissioner.
 
@@ -267,4 +267,4 @@ Match the spreadsheet names (**Q, Abela, Pope**) to accounts and import the seas
 
 **It says "Too many attempts — please wait…".** After several wrong passwords the app pauses logins for that username for a few minutes, to stop anyone guessing. Wait the time shown, then try again — or use **Forgot your password?** (that's limited too, to a few requests an hour).
 
-**I'm not getting emails.** Emails come from **TicketTracker.Notification@gmail.com** — check your spam folder and mark it "Not spam". Also check your email on your Profile and that "Email me…" is ticked. If email isn't set up on the server yet, the commissioner can still send reminders and reset links by text.
+**I'm not getting emails.** Emails come from **notifications@ticketdraft.ca** (replies go to TicketTracker.Notification@gmail.com) — check your spam folder and mark it "Not spam". Also check your email on your Profile and that "Email me…" is ticked. If email isn't set up on the server yet, the commissioner can still send reminders and reset links by text.

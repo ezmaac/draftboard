@@ -2,7 +2,7 @@
 
 > **Purpose of this document.** A complete, self-contained specification for (re)building the Leafs Ticket Draft web application. Give it to an AI coding assistant (Claude Code, Antigravity, etc.) or a developer, together with the data files listed in §14, and ask them to build the app. It describes *what* the app must do and the decisions already made, plus the reference architecture of the current build.
 >
-> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (sign-in protection, automatic reminders, automated tests, Railway hosting).
+> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (Resend email for Railway; sign-in protection, reminders, tests).
 
 ---
 
@@ -247,8 +247,8 @@ Tiles use the team's main colour, a stripe in the second colour and the given te
 
 ## 9. Notifications (email)
 - SMTP configured either by `SMTP_USER` + `SMTP_PASS` (Gmail by default: host `smtp.gmail.com`, port 465 TLS; overridable with `SMTP_HOST`/`SMTP_PORT`; spaces in the password are stripped because Gmail displays App Passwords in groups of four) **or** a single `SMTP_URL`. Sender `MAIL_FROM` (default `Leafs Ticket Draft <SMTP_USER>`); links built from `APP_URL`. Without either, messages are written to the server log. Sending never crashes a request; failures are logged and returned.
-- The project's notification account is **TicketTracker.Notification@gmail.com**, using a Gmail **App Password** (requires 2-Step Verification). Secrets live only in the environment (`.env` locally — git-ignored — or host secrets), never in code.
-- **Commissioner email check** (Partners page): shows whether email is set up, the sender address and the link base (`APP_URL`), and a **Send test email to me** button that reports success or the exact error.
+- **Resend** (HTTPS email API) is supported and takes priority when `RESEND_API_KEY` is set: `POST {RESEND_API_URL|https://api.resend.com}/emails` with `Authorization: Bearer <key>` and JSON `{from, to:[address], subject, text, reply_to?}`; a non-2xx response's `message` is surfaced as "Resend <status>: <message>". The live site (Railway, which blocks SMTP below Pro) uses Resend with sender **`Leafs Ticket Draft <notifications@ticketdraft.ca>`** (domain verified in Resend via DNS) and reply-to **TicketTracker.Notification@gmail.com** (`MAIL_REPLY_TO`, also applied to SMTP mail). For local use, Gmail SMTP works with that account and a Gmail **App Password** (requires 2-Step Verification). Secrets live only in the environment (`.env` locally — git-ignored — or host secrets), never in code.
+- **Commissioner email check** (Partners page): shows whether email is set up, which service (Resend or SMTP), the sender and reply-to addresses and the link base (`APP_URL`), and a **Send test email to me** button that reports success or the exact error.
 - Emails: on the clock (email drafts; start and after each pick), reminder, trade proposed, trade accepted/declined, password reset (self-service and commissioner). Each user can turn notifications off (password resets always send).
 
 ## 10. Reference architecture (current build)
@@ -286,18 +286,20 @@ Live: `GET events/:key` (SSE).
 | `INVITE_CODE` | `goleafsgo` | Sign-up code (change it) |
 | `DB_FILE` | `data/draftboard.db` | SQLite file |
 | `APP_URL` | `http://localhost:PORT` | Public URL for email links |
-| `SMTP_USER` | — | Sending account (e.g. TicketTracker.Notification@gmail.com) |
+| `RESEND_API_KEY` | — | Resend API key; if set, email goes via Resend |
+| `MAIL_REPLY_TO` | — | Reply-to address (e.g. TicketTracker.Notification@gmail.com) |
+| `SMTP_USER` | — | SMTP sending account (e.g. TicketTracker.Notification@gmail.com) |
 | `SMTP_PASS` | — | Its Gmail App Password (spaces ignored) |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / 465 | Non-Gmail providers only |
 | `SMTP_URL` | — | Alternative single-URL mail setting; none set = log only |
-| `MAIL_FROM` | `Leafs Ticket Draft <SMTP_USER>` | Sender |
+| `MAIL_FROM` | Resend: `Leafs Ticket Draft <notifications@ticketdraft.ca>`; SMTP: `Leafs Ticket Draft <SMTP_USER>` | Sender |
 
 Settings can be placed in a git-ignored **`.env`** file (template: `.env.example`); `npm start` loads it via Node's `--env-file-if-exists`.
 | `LOGO_URL` | NHL logo CDN template | Team logo images; empty = off |
 
 ## 12. Deployment
 Single Node process + SQLite file on a **persistent volume**. Provided: `Dockerfile` (node:22-slim, `DB_FILE=/data/draftboard.db`, port 8080; the host's `PORT` overrides it) and `fly.toml` (Toronto region `yyz`, volume `draftboard_data` at `/data`, HTTPS forced, `/healthz` check).
-- **Current host: Railway, custom domain https://ticketdraft.ca** — builds from the Dockerfile; the database is on a Railway volume (`leafs-ticket-draft-volume`) whose mount path must match `DB_FILE` (`/data` by default; else data is lost on redeploy), with scheduled volume backups; settings are service Variables (Raw Editor takes `.env` format); deploys from the connected GitHub branch. **Railway blocks outbound SMTP on Free/Trial/Hobby plans** — Gmail SMTP needs Pro, otherwise an HTTPS email API is required.
+- **Current host: Railway, custom domain https://ticketdraft.ca** — builds from the Dockerfile; the database is on a Railway volume (`leafs-ticket-draft-volume`) whose mount path must match `DB_FILE` (`/data` by default; else data is lost on redeploy), with scheduled volume backups; settings are service Variables (Raw Editor takes `.env` format); deploys from the connected GitHub branch. **Railway blocks outbound SMTP on Free/Trial/Hobby plans** — Gmail SMTP needs Pro, so the live site sends through Resend (`RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` in Railway Variables).
 - Alternative: Fly.io (~US$2–5/month).
 
 ## 12a. Automated tests
@@ -319,7 +321,7 @@ A rebuild is complete when all of these work:
 10. Preferences save privately; suggestion appears only for that partner, respects avoided dates, updates after picks, disappears when preferences are cleared.
 11. Phone layout at 390px: no horizontal scroll, games visible on first screen, floating Draft button.
 12. Password reset via emailed link and via commissioner link (single use, 2 hours).
-13. With `SMTP_USER`/`SMTP_PASS` set, **Send test email to me** delivers a message from the configured sender; with a wrong setting it shows the error; with none, the panel says email isn't set up.
+13. With `RESEND_API_KEY` set, the test email is posted to Resend with the ticketdraft.ca sender and Gmail reply-to, and a Resend error message is shown if it fails. With `SMTP_USER`/`SMTP_PASS` set (and no Resend key), **Send test email to me** delivers a message from the configured sender; with a wrong setting it shows the error; with none, the panel says email isn't set up.
 14. **Sign-in protection:** the 9th wrong password for a username within 15 minutes gets "Too many attempts" (other usernames unaffected); the 6th reset-link request in an hour is refused.
 15. **Automatic reminders:** with reminders on, the partner on the clock gets a reminder each interval, at most 3 per pick, none during a time out, none once turned off; email drafts default to every 12 hours, live drafts to off.
 16. `npm test` passes.
