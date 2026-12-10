@@ -66,7 +66,7 @@ A **full-stack** web app — browser front end, server back end and database —
 | Need | Detail |
 |---|---|
 | Software | **Node.js 22.13+** only. `npm install` adds just two libraries: **express** and **nodemailer**. |
-| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway**, built from the included `Dockerfile`, with a volume at `/data` (database) and scheduled volume backups. A Fly.io config is also included as an alternative. |
+| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway at https://ticketdraft.ca**, built from the included `Dockerfile`, with the database on a Railway volume (`leafs-ticket-draft-volume`, mounted where `DB_FILE` points — `/data` by default) and scheduled volume backups. Settings are Railway service Variables. Note: Railway allows outbound SMTP (Gmail) only on its Pro plan and above. A Fly.io config is also included as an alternative. |
 | Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, mail account (`SMTP_USER` + `SMTP_PASS`), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
 | External services | NHL logo images and Google Fonts (loaded by the browser); Gmail (SMTP) for notifications. |
 

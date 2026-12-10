@@ -297,7 +297,7 @@ Settings can be placed in a git-ignored **`.env`** file (template: `.env.example
 
 ## 12. Deployment
 Single Node process + SQLite file on a **persistent volume**. Provided: `Dockerfile` (node:22-slim, `DB_FILE=/data/draftboard.db`, port 8080; the host's `PORT` overrides it) and `fly.toml` (Toronto region `yyz`, volume `draftboard_data` at `/data`, HTTPS forced, `/healthz` check).
-- **Current host: Railway** — builds from the Dockerfile; a **volume mounted at `/data`** is required (else data is lost on redeploy) with scheduled volume backups enabled; secrets set as service Variables; public domain gives HTTPS; deploys from the connected GitHub branch.
+- **Current host: Railway, custom domain https://ticketdraft.ca** — builds from the Dockerfile; the database is on a Railway volume (`leafs-ticket-draft-volume`) whose mount path must match `DB_FILE` (`/data` by default; else data is lost on redeploy), with scheduled volume backups; settings are service Variables (Raw Editor takes `.env` format); deploys from the connected GitHub branch. **Railway blocks outbound SMTP on Free/Trial/Hobby plans** — Gmail SMTP needs Pro, otherwise an HTTPS email API is required.
 - Alternative: Fly.io (~US$2–5/month).
 
 ## 12a. Automated tests

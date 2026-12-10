@@ -106,13 +106,22 @@ Pick,Partner,Date,Team,Time,Price,Seconds
 ## Hosting
 Partners in different places need the app on the internet. It's a single Node process with a SQLite file, so any host with a **persistent disk** works.
 
-### Railway (current host)
-Railway builds the app from the included `Dockerfile` automatically.
-1. **Volume (required):** add a Volume to the service, mounted at **`/data`**. The Dockerfile stores the database at `/data/draftboard.db`; without a volume every redeploy starts with an empty database.
+### Railway (current host — https://ticketdraft.ca)
+Railway builds the app from the included `Dockerfile` automatically. Railway has no `.env` file: settings go in the service's **Variables** (the *Raw Editor* accepts the same `NAME=value` lines as `.env`).
+1. **Volume (required):** the database lives on a Railway volume (ours: `leafs-ticket-draft-volume`). Its **mount path** must match the database location: the Dockerfile uses `/data/draftboard.db`, so mount it at **`/data`** — or, if it's mounted elsewhere, set `DB_FILE=<mount path>/draftboard.db`. Without this, every redeploy starts with an empty database.
 2. **Backups:** turn on scheduled backups for that volume (the volume's *Backups* settings) — daily is plenty.
-3. **Variables** (service → *Variables*): `INVITE_CODE`, `APP_URL` (your Railway address, e.g. `https://<app>.up.railway.app`), `SMTP_USER=TicketTracker.Notification@gmail.com`, `SMTP_PASS=<gmail app password>`. Railway sets `PORT` itself.
-4. **Networking:** generate a public domain (HTTPS is automatic). Then in the app: **Partners → Email notifications → Send test email to me**.
-5. Deploys happen when the connected GitHub branch changes; make sure Railway is watching the branch you merge into.
+3. **Variables** (app service → *Variables* → *Raw Editor*):
+   ```
+   APP_URL=https://ticketdraft.ca
+   INVITE_CODE=<your invite code>
+   SMTP_USER=TicketTracker.Notification@gmail.com
+   SMTP_PASS=<gmail app password>
+   ```
+   Leave `PORT` unset (Railway sets it). Seal `SMTP_PASS` if Railway offers it. Save, then redeploy.
+4. **Check email:** on the live site, **Partners → Email notifications → Send test email to me**.
+   ⚠️ **Railway blocks outbound SMTP (Gmail) on the Free, Trial and Hobby plans** — it works only on **Pro** and above (redeploy after upgrading). On Hobby the test email fails with a connection/timeout error; the alternative is an email service with an HTTPS API (e.g. Resend, Postmark, Mailgun), which Railway recommends on every plan. See [Railway: Outbound Networking](https://docs.railway.com/networking/outbound-networking).
+5. **Domain:** ticketdraft.ca is attached as a custom domain (HTTPS is automatic).
+6. Deploys happen when the connected GitHub branch changes; make sure Railway is watching the branch you merge into.
 
 ### Fly.io (alternative, ~US$2–5/month)
 Toronto region, HTTPS included.
