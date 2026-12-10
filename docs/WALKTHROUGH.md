@@ -166,7 +166,7 @@
 - "The **User Guide** has all of this written down."
 
 ❓ **Ask:**
-- "Live together, or by email over a few days for the next draft?"
+- "Live together, or by email over a few days for the next draft? If by email, the app sends **automatic reminders** to whoever is on the clock — I'll set how often (every 12 hours by default, up to 3 per pick)."
 - "Any preferences or features you'd like changed?"
 
 👉 **Do (after):** **Reset to setup** or delete the practice draft (⚙ → Reset to setup, or Delete on the Drafts page) so it doesn't clutter history.

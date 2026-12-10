@@ -103,6 +103,8 @@ The next partner goes on the clock straight away — even if the clock had been 
 
 **Drafting by email:** some drafts run over a few days. You'll get an email when it's your turn with a link straight to the board. Anyone can tap **✉** to re-send the reminder.
 
+**Automatic reminders:** if the commissioner has them on, you'll get a "Reminder: You're on the clock" email each time you've been on the clock for the set time (e.g. every 12 hours) — up to 3 per pick. Time while the clock is paused or in a time out doesn't count. They stop as soon as you pick.
+
 ---
 
 ## 5. Your suggested pick and preferences
@@ -212,7 +214,7 @@ Tip: add the site to your home screen (Share → Add to Home Screen) for one-tap
 ### Setting up a season draft
 1. **Drafts → + New draft**, Draft type **Season draft**.
 2. Check the name and season (it defaults to the next season).
-3. **Order:** Snake (normal) or Linear. **How you'll draft:** Live, or By email over a few days. **Clock warning:** minutes before the red warning (0 = none). **Time-out length:** how long a time out can last (default 3 minutes).
+3. **Order:** Snake (normal) or Linear. **How you'll draft:** Live, or By email over a few days. **Clock warning:** minutes before the red warning (0 = none). **Time-out length:** how long a time out can last (default 3 minutes). **Automatic email reminders:** Off, or every N minutes/hours to whoever is on the clock (up to 3 per pick) — choosing "By email" sets every 12 hours; "Live" sets Off.
 4. **Participating partners:** untick anyone sitting out. Any number of partners (2+) works.
 5. **Selection order:** last season's order is shown; this year's is pre-filled by rotating it (last pick moves to first). Adjust with ▲▼, **Use rotation** to go back, or **Randomize**.
 6. **Schedule:** the official schedule is preselected; or paste/upload a CSV, enter games by hand, or use a sample for testing. Review the games list (remove/add rows).
@@ -224,7 +226,7 @@ Tip: add the site to your home screen (Share → Add to Home Screen) for one-tap
 ### During a draft (⚙ on the board, or ⋯ on a phone)
 - **Pause / resume** the clock (a pick also restarts it).
 - **End time out** — ends anyone's time out.
-- **Settings** — the **time-out length** (default 3 minutes) and the clock-warning time; change them any time.
+- **Settings** — the **time-out length** (default 3 minutes), the clock-warning time, and **automatic email reminders** (Off / every N minutes or hours); change them any time.
 - **Restart this pick's clock** — back to 0:00.
 - **Undo last pick** — that partner goes back on the clock.
 - **Restart draft** — clear all picks and start again at pick 1.
@@ -262,5 +264,7 @@ Match the spreadsheet names (**Q, Abela, Pope**) to accounts and import the seas
 **What does "order not recorded" mean?** For many older seasons the spreadsheet recorded who got each game but not the order they were picked.
 
 **The logos don't show.** They load from the NHL's website; if one can't load, the tile just shows the name.
+
+**It says "Too many attempts — please wait…".** After several wrong passwords the app pauses logins for that username for a few minutes, to stop anyone guessing. Wait the time shown, then try again — or use **Forgot your password?** (that's limited too, to a few requests an hour).
 
 **I'm not getting emails.** Emails come from **TicketTracker.Notification@gmail.com** — check your spam folder and mark it "Not spam". Also check your email on your Profile and that "Email me…" is ticked. If email isn't set up on the server yet, the commissioner can still send reminders and reset links by text.

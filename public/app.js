@@ -44,6 +44,28 @@
     ? `<img class="logo ${cls}" src="${esc(state.logoUrl.replace('{abbr}', abbr).replace('{variant}', variant))}" alt="" loading="lazy" onerror="this.remove()">` : '');
   // Team-coloured tile: main colour background, second colour stripe, readable text.
   const teamStyle = t => (t.color ? `style="--bg:${t.color};--ac:${t.accent};--fg:${t.text}"` : '');
+  // Automatic reminder setting: Off, or every N minutes/hours (stored as seconds; 0 = off).
+  const remindField = (p, secs) => {
+    const hours = secs && secs % 3600 === 0;
+    return `<div class="remind-field"><select id="${p}On"><option value="0" ${secs ? '' : 'selected'}>Off</option><option value="1" ${secs ? 'selected' : ''}>On — every</option></select>
+      <input type="number" id="${p}N" min="1" value="${secs ? (hours ? secs / 3600 : Math.round(secs / 60)) : 12}" ${secs ? '' : 'disabled'}>
+      <select id="${p}U" ${secs ? '' : 'disabled'}><option value="60" ${secs && !hours ? 'selected' : ''}>minutes</option><option value="3600" ${!secs || hours ? 'selected' : ''}>hours</option></select></div>`;
+  };
+  const wireRemind = (root, p) => {
+    const on = root.querySelector(`#${p}On`);
+    on.addEventListener('change', () => { root.querySelector(`#${p}N`).disabled = root.querySelector(`#${p}U`).disabled = on.value === '0'; });
+  };
+  const readRemind = (root, p) => (root.querySelector(`#${p}On`).value === '0' ? 0
+    : Math.round(Number(root.querySelector(`#${p}N`).value || 0) * Number(root.querySelector(`#${p}U`).value)));
+  const setRemind = (root, p, secs) => {
+    const hours = secs && secs % 3600 === 0;
+    root.querySelector(`#${p}On`).value = secs ? '1' : '0';
+    root.querySelector(`#${p}N`).value = secs ? (hours ? secs / 3600 : Math.round(secs / 60)) : 12;
+    root.querySelector(`#${p}U`).value = !secs || hours ? '3600' : '60';
+    root.querySelector(`#${p}On`).dispatchEvent(new Event('change'));
+  };
+  const fmtRemind = secs => (!secs ? 'off' : secs % 3600 === 0 ? `every ${secs / 3600} hour${secs === 3600 ? '' : 's'}` : `every ${Math.round(secs / 60)} minutes`);
+
   const gameName = g => { const t = team(g.opponent); return `${fmtGameDate(g)} · ${t.city} ${t.name}`; };
   const anySingle = s => s.games.some(g => g.single);
   const seatLabel = p => (p.seat ? ` · seat ${p.seat}` : '');
@@ -398,6 +420,7 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
               <div class="field" style="flex:1"><label>Clock warning after (minutes, 0 = none — never a hard limit)</label><input type="number" id="dWarn" value="2" min="0" step="0.5"></div>
               <div class="field" style="flex:1"><label>Time-out length (minutes) — any partner can call one</label><input type="number" id="dTO" value="3" min="0.5" max="30" step="0.5"></div>
             </div>
+            <div class="field"><label>Automatic email reminders to whoever is on the clock (up to 3 per pick)</label>${remindField('dRem', 0)}</div>
             <h2 style="margin-top:20px">Participating partners</h2>
             <p class="muted small" style="margin-top:-4px">Untick anyone sitting this draft out. Inactive partners aren’t listed.</p>
             <div class="check-list" id="who"></div>
@@ -503,7 +526,9 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
     $('#dSeason').oninput = () => { setName(); if (kind === 'playoff') syncKind(); };
     $('#dKind').onchange = () => { kind = $('#dKind').value; syncKind(); };
     setName();
-    $('#dMode').onchange = () => { if ($('#dMode').value === 'async') $('#dWarn').value = 0; };
+    wireRemind($app, 'dRem');
+    // Email drafts: no clock warning, reminders on every 12 hours. Live drafts: reminders off.
+    $('#dMode').onchange = () => { const email = $('#dMode').value === 'async'; if (email) $('#dWarn').value = 0; setRemind($app, 'dRem', email ? 12 * 3600 : 0); };
 
     const rotationFor = ids => [...rot.suggested.filter(id => ids.includes(id)), ...ids.filter(id => !rot.suggested.includes(id))];
     const renderWho = () => {
@@ -597,7 +622,7 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
       try {
         const { id } = await api('POST', '/api/drafts', {
           name: $('#dName').value, season: $('#dSeason').value, kind, mode: $('#dMode').value, order_type: $('#dType').value,
-          warn_secs: Math.round(Number($('#dWarn').value || 0) * 60), timeout_secs: Math.round(Number($('#dTO').value || 3) * 60), user_ids: order, games,
+          warn_secs: Math.round(Number($('#dWarn').value || 0) * 60), timeout_secs: Math.round(Number($('#dTO').value || 3) * 60), remind_secs: readRemind($app, 'dRem'), user_ids: order, games,
           rounds: poRounds.filter(r => r.include && !poTaken[r.round]).map(r => ({ round: r.round, home_ice: r.home_ice, opponent: r.opponent, price: r.price })),
           playoff_order: poPrior ? poOrderMode : 'random',
         });
@@ -837,7 +862,7 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
       renderPresence();
       $('#rnd').textContent = s.on_clock ? s.on_clock.round : d.status === 'complete' ? '✓' : '–';
       $('#pk').textContent = s.on_clock ? s.on_clock.pick_in_round : '–';
-      $('#banner').innerHTML = `${esc(d.name)} <span class="muted">· ${s.picks.length}/${d.total_picks} picks${anySingle(s) ? (s.games.every(g => g.single) ? ' (single seats)' : ' (Final by single seat)') : ''}${d.mode === 'async' ? ' · drafting by email' : ''}${d.status === 'setup' ? ' · not started' : ''}${d.status === 'complete' ? ' · complete' : ''}</span>`;
+      $('#banner').innerHTML = `${esc(d.name)} <span class="muted">· ${s.picks.length}/${d.total_picks} picks${anySingle(s) ? (s.games.every(g => g.single) ? ' (single seats)' : ' (Final by single seat)') : ''}${d.mode === 'async' ? ' · drafting by email' : ''}${d.remind_secs && d.status === 'live' ? ` · reminders ${fmtRemind(d.remind_secs)}` : ''}${d.status === 'setup' ? ' · not started' : ''}${d.status === 'complete' ? ' · complete' : ''}</span>`;
 
       let html = '';
       const mine = s.on_clock?.user_id === state.me.id;
@@ -1104,13 +1129,15 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
         <div class="row" style="align-items:flex-end">
           <div class="field" style="flex:1"><label>Time-out length (minutes)</label><input type="number" id="setTO" min="0.5" max="30" step="0.5" value="${d.timeout_secs / 60}"></div>
           <div class="field" style="flex:1"><label>Clock warning (minutes, 0 = none)</label><input type="number" id="setWarn" min="0" step="0.5" value="${d.warn_secs / 60}"></div>
-          <div class="field"><button class="btn" id="setSave">Save</button></div>
         </div>
+        <div class="field"><label>Automatic email reminders (up to 3 per pick)</label>${remindField('setRem', d.remind_secs)}</div>
+        <div class="row"><button class="btn" id="setSave">Save settings</button></div>
         <div class="row" style="margin-top:12px"><button class="btn" data-close>Close</button></div>`, ($m, close) => {
+        wireRemind($m, 'setRem');
         $m.querySelector('#setSave').onclick = async () => {
           try {
-            s = await api('PUT', `/api/drafts/${id}/settings`, { timeout_secs: Math.round(Number($m.querySelector('#setTO').value) * 60), warn_secs: Math.round(Number($m.querySelector('#setWarn').value) * 60) });
-            renderAll(); toast(`Saved — time outs last up to ${fmtDur(s.draft.timeout_secs)}`);
+            s = await api('PUT', `/api/drafts/${id}/settings`, { timeout_secs: Math.round(Number($m.querySelector('#setTO').value) * 60), warn_secs: Math.round(Number($m.querySelector('#setWarn').value) * 60), remind_secs: readRemind($m, 'setRem') });
+            renderAll(); toast(`Saved — time outs up to ${fmtDur(s.draft.timeout_secs)}; reminders ${fmtRemind(s.draft.remind_secs)}`);
           } catch (e) { toast(e.message, true); }
         };
         $m.querySelectorAll('[data-c]').forEach(b => (b.onclick = async () => {

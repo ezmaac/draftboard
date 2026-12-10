@@ -33,15 +33,15 @@ A **full-stack** web app — browser front end, server back end and database —
 ## 2. Back end — the server
 - **Node.js 22 + Express 5**: serves the front-end files and the JSON API (46 routes).
 - **Rules are enforced here**, not just in the browser:
-  - **Accounts and security:** invite-code sign-up; passwords stored hashed (scrypt), never in plain text; 30-day login via a secure, HttpOnly session cookie; single-use password-reset links.
+  - **Accounts and security:** invite-code sign-up; passwords stored hashed (scrypt), never in plain text; 30-day login via a secure, HttpOnly session cookie; single-use password-reset links; **sign-in protection** that pauses logins after repeated wrong passwords and limits invite-code guesses and reset requests (`src/ratelimit.js`, kept in memory).
   - **Permissions:** partner vs commissioner (several commissioners allowed, at least one always kept).
   - **Draft engine:** whose turn it is (snake/linear), playoff seat rules, order rotation, server-side random draws, blocking picks during a time out.
   - **Clock:** the server stores *when* a pick went on the clock and how long it has been paused, rather than counting itself — so it stays accurate across restarts.
   - **Trades, history imports and suggestion scoring** (`src/suggest.js`) — suggestions are only ever calculated for the person asking.
-- **Timers** end time outs on schedule even if nobody has the board open (re-armed if the server restarts).
+- **Timers** end time outs on schedule even if nobody has the board open (re-armed if the server restarts), and a once-a-minute job sends **automatic reminder emails** to whoever has been on the clock too long (`src/reminders.js`).
 - **Email** via nodemailer, sent from **TicketTracker.Notification@gmail.com** through Gmail (using a Gmail App Password) once configured; until then messages go to the server log. Commissioners can check the setup with a test email on the Partners page.
 
-**Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email).
+**Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email) · `src/ratelimit.js` (sign-in protection) · `src/reminders.js` (reminder timing) · `test/` (automated tests).
 
 ## 3. Data — how it is managed
 - **Database: SQLite**, built into Node 22 — no separate database server to install or run. The whole database is **one file**, `data/draftboard.db`. Backing up = copying that file.
@@ -66,7 +66,7 @@ A **full-stack** web app — browser front end, server back end and database —
 | Need | Detail |
 |---|---|
 | Software | **Node.js 22.13+** only. `npm install` adds just two libraries: **express** and **nodemailer**. |
-| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. A `Dockerfile` and Fly.io config are included (Toronto region, ~US$2–5/month). |
+| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway**, built from the included `Dockerfile`, with a volume at `/data` (database) and scheduled volume backups. A Fly.io config is also included as an alternative. |
 | Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, mail account (`SMTP_USER` + `SMTP_PASS`), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
 | External services | NHL logo images and Google Fonts (loaded by the browser); Gmail (SMTP) for notifications. |
 
@@ -74,7 +74,10 @@ A **full-stack** web app — browser front end, server back end and database —
 - **Good fit for a handful of partners:** cheap to host, nothing to administer, one file to back up, very few dependencies to keep up to date.
 - **The trade-off:** it is designed to run as **one server instance** — the SQLite file and the live-update connections both live inside that one process. That is fine for a few (or even dozens of) users. Serving thousands across several servers would mean swapping in a database server (e.g. PostgreSQL) and a shared messaging service for live updates — not needed here.
 
-## 6. Example: what happens when you make a pick
+## 6. Automated tests
+`npm test` runs the project's test suite (`test/`) using Node's built-in test runner — no extra software. It starts a real copy of the server with a throwaway database and a fake mail server and checks the main rules end to end (sign-in, drafting, time outs, trades, playoffs, reminders, history totals). Run it before every deploy.
+
+## 7. Example: what happens when you make a pick
 1. You tap a tile and **Lock it in** → the browser sends "pick game 12 in draft 5".
 2. The server checks you're logged in, it's your turn (or you're a commissioner), there's no time out, and the game is still open.
 3. In one transaction it saves the pick (with time taken, excluding paused/time-out time) and restarts the clock for the next partner.

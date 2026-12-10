@@ -15,6 +15,7 @@ These are kept in sync with the code — see `CLAUDE.md`.
 - **Filters**: opponent, day of week (multi-select), game type, free-text search, and **Show** chips — Available, My games, Taken by others — which combine (e.g. Available + My games, or My games + Taken by others for every selected game).
 - **Who's in the draft room**: the board shows which partners have it open right now.
 - **Time outs**: any partner in the draft can call one — the clock stops and picks are blocked (the board stays browsable) until the caller calls time in, a commissioner ends it, or the limit (default 3 minutes, set by the commissioner) runs out.
+- **Automatic reminders**: per draft, email whoever is on the clock every N minutes/hours (up to 3 per pick); on by default (12 h) for email drafts, off for live drafts.
 - **Backup commissioners**: promote any number of partners to commissioner; at least one is always kept.
 - **Count-up clock**: records how long every pick took. After a configurable warning time (default **2:00**), the clock turns red and the partner on the clock hears a beep. There is **no time limit**. The clock can be paused, and restarts automatically when the next pick is made; the commissioner can undo the last pick or draft on someone's behalf.
 - **Two kinds of draft**
@@ -105,14 +106,34 @@ Pick,Partner,Date,Team,Time,Price,Seconds
 ## Hosting
 Partners in different places need the app on the internet. It's a single Node process with a SQLite file, so any host with a **persistent disk** works.
 
-**Fly.io (recommended, ~US$2–5/month)**: Toronto region, HTTPS included.
+### Railway (current host)
+Railway builds the app from the included `Dockerfile` automatically.
+1. **Volume (required):** add a Volume to the service, mounted at **`/data`**. The Dockerfile stores the database at `/data/draftboard.db`; without a volume every redeploy starts with an empty database.
+2. **Backups:** turn on scheduled backups for that volume (the volume's *Backups* settings) — daily is plenty.
+3. **Variables** (service → *Variables*): `INVITE_CODE`, `APP_URL` (your Railway address, e.g. `https://<app>.up.railway.app`), `SMTP_USER=TicketTracker.Notification@gmail.com`, `SMTP_PASS=<gmail app password>`. Railway sets `PORT` itself.
+4. **Networking:** generate a public domain (HTTPS is automatic). Then in the app: **Partners → Email notifications → Send test email to me**.
+5. Deploys happen when the connected GitHub branch changes; make sure Railway is watching the branch you merge into.
+
+### Fly.io (alternative, ~US$2–5/month)
+Toronto region, HTTPS included.
 ```bash
 fly launch --copy-config --no-deploy        # pick a unique app name
 fly volumes create draftboard_data --region yyz --size 1
 fly secrets set INVITE_CODE=... APP_URL=https://<app>.fly.dev SMTP_USER=TicketTracker.Notification@gmail.com SMTP_PASS="<gmail app password>"
 fly deploy
 ```
-Other options: Render or Railway (needs a paid plan with a disk), or any small VPS using the `Dockerfile`. Back up the SQLite file occasionally (`fly ssh sftp get /data/draftboard.db`).
+Other options: Render (paid plan with a disk) or any small VPS using the `Dockerfile`. Back up the SQLite file occasionally (`fly ssh sftp get /data/draftboard.db`).
+
+## Tests
+```bash
+npm test
+```
+Runs the automated suite (`test/`) with Node's built-in test runner — nothing extra to install. It starts a real server on a spare port with a throwaway database and a fake mail server, then checks the main rules end to end: sign-up and the invite code, sign-in protection, commissioners, snake order, picks, pause/time outs, undo, private suggestions, trades, playoff rounds and single seats, automatic reminders, and the 24-season history import (totals must match the Ticket Tracker). It takes under a minute. Run it before deploying a change; add or update tests whenever behaviour changes.
+
+## Security notes
+- Passwords are stored hashed (scrypt); logins use an HttpOnly cookie (Secure on HTTPS).
+- **Sign-in protection:** after 8 wrong passwords for one username from one place (or 30 from one place for any username) in 15 minutes, logins are paused with "Too many attempts — please wait N minutes". Also limited: wrong invite codes (10/hour), password-reset requests (5/hour), bad reset links (10 per 15 minutes). Limits are counted per server process and reset when it restarts.
+- Secrets (email app password, invite code) live only in `.env` or host variables — never in the code.
 
 ## Layout
 - `server.js`: Express API, auth (scrypt + session cookies), draft/trade logic, imports, Server-Sent Events.

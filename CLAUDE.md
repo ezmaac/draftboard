@@ -12,12 +12,17 @@ Four documents in `docs/` describe the app and **must be updated in the same cha
 | `docs/WALKTHROUGH.md` | The commissioner presenting the app | A screen or headline feature is added, removed or changes how it's demonstrated. |
 | `docs/ARCHITECTURE.md` | Anyone wanting the big picture | Components, data storage/tables, dependencies, API route count, live-update approach, hosting or configuration change. |
 
-Also update `README.md` when setup, configuration or deployment changes. Bump the "Last updated" date in each document you touch. Before finishing a change, re-read the relevant sections and confirm they still match the code.
+Also update `README.md` when setup, configuration or deployment changes.
+
+## Tests (required)
+Run `npm test` before finishing any change — it must pass. When behaviour changes, update or add tests in `test/` (`unit.test.js` for pure rules, `api.test.js` for end-to-end API behaviour) in the same change. Bump the "Last updated" date in each document you touch. Before finishing a change, re-read the relevant sections and confirm they still match the code.
 
 ## Layout
 - `server.js` — API routes, draft/clock/trade logic, SSE live updates
 - `src/db.js` — SQLite schema + additive migrations; `src/teams.js` — teams, colours; `src/schedule.js` — CSV parsing; `src/suggest.js` — preferences and suggested-pick scoring; `src/mail.js` — email
 - `public/` — `index.html`, `app.css`, `app.js` (hash-routed SPA)
+- `src/ratelimit.js` — sign-in protection; `src/reminders.js` — automatic reminder timing
+- `test/` — automated tests (`npm test`)
 - `tools/convert_ticket_tracker.py` — converts the partners' workbook into `history/`
 - `schedules/` — bundled official schedules; `history/` — converted past drafts
 

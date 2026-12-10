@@ -5,6 +5,21 @@ const express = require('express');
 const db = require('./src/db');
 const mail = require('./src/mail');
 const { cleanPrefs, hasPrefs, suggest } = require('./src/suggest');
+const { Limiter, minutes } = require('./src/ratelimit');
+const { cleanRemindSecs, defaultRemindSecs, reminderDue } = require('./src/reminders');
+
+// ---- sign-in protection (in-memory, per server process)
+const limits = {
+  loginUser: new Limiter({ max: 8, windowMs: 15 * 60000 }),   // wrong passwords per IP + username
+  loginIp: new Limiter({ max: 30, windowMs: 15 * 60000 }),    // wrong passwords per IP (any username)
+  register: new Limiter({ max: 10, windowMs: 60 * 60000 }),   // failed sign-ups (e.g. invite-code guesses) per IP
+  forgot: new Limiter({ max: 5, windowMs: 60 * 60000 }),      // reset-link requests per IP
+  reset: new Limiter({ max: 10, windowMs: 15 * 60000 }),      // bad reset links per IP
+};
+function guard(res, ...checks) {
+  const wait = Math.max(...checks.map(([lim, key]) => lim.blockedFor(key)));
+  if (wait > 0) { res.setHeader('Retry-After', String(wait)); fail(429, `Too many attempts — please wait ${minutes(wait)} and try again`); }
+}
 const { TEAMS, BY_ABBR, findTeam } = require('./src/teams');
 const { sampleSchedule, parseScheduleCsv, readCsv, normDate, normTime, normPrice, normType, normSeconds } = require('./src/schedule');
 
@@ -207,6 +222,8 @@ function draftState(id) {
   };
 }
 
+const fmtHours = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim(); };
+
 function notifyOnClock(id, reminder = false) {
   const s = draftState(id);
   if (!s.on_clock) return false;
@@ -214,8 +231,9 @@ function notifyOnClock(id, reminder = false) {
   if (!u.email || !u.notify_email) return false;
   const last = s.picks.at(-1);
   const lastLine = last ? `Last pick: ${getUser(last.user_id).display_name} took ${gameLabel(s.games.find(g => g.id === last.game_id))}.\n` : '';
+  const waited = reminder ? ` — you've been on the clock for ${fmtHours(s.draft.elapsed_ms)}` : '';
   mail.send(u.email, `${reminder ? 'Reminder: ' : ''}🍁 You're on the clock — ${s.draft.name}`,
-    `Hi ${u.display_name},\n\nYou're on the clock for Round ${s.on_clock.round}, Pick ${s.on_clock.pick_in_round} of ${s.draft.name}.\n${lastLine}`,
+    `Hi ${u.display_name},\n\nYou're on the clock for Round ${s.on_clock.round}, Pick ${s.on_clock.pick_in_round} of ${s.draft.name}${waited}.\n${lastLine}`,
     `/board/${id}`);
   return true;
 }
@@ -236,7 +254,8 @@ app.get('/healthz', (_req, res) => res.send('ok'));
 
 app.post('/api/register', (req, res) => {
   const { username, password, display_name, invite_code, email } = req.body || {};
-  if (invite_code !== INVITE_CODE) fail(403, 'Invalid invite code');
+  guard(res, [limits.register, req.ip]);
+  if (invite_code !== INVITE_CODE) { limits.register.hit(req.ip); fail(403, 'Invalid invite code'); }
   if (!/^[a-z0-9_.-]{3,24}$/i.test(username || '')) fail(400, 'Username: 3-24 letters, numbers, _ . -');
   if (!password || password.length < 6) fail(400, 'Password must be at least 6 characters');
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'Username taken');
@@ -252,9 +271,15 @@ app.post('/api/register', (req, res) => {
 
 app.post('/api/login', (req, res) => {
   const { username, password } = req.body || {};
+  const userKey = `${req.ip}|${String(username || '').toLowerCase()}`;
+  guard(res, [limits.loginUser, userKey], [limits.loginIp, req.ip]);
   const u = db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
-  if (!u || u.deleted_at || !checkPassword(password || '', u.password_hash)) fail(401, 'Wrong username or password');
+  if (!u || u.deleted_at || !checkPassword(password || '', u.password_hash)) {
+    limits.loginUser.hit(userKey); limits.loginIp.hit(req.ip);
+    fail(401, 'Wrong username or password');
+  }
   if (!u.active) fail(403, 'This account has been deactivated — ask the commissioner');
+  limits.loginUser.reset(userKey);
   createSession(req, res, u.id);
   res.json({ user: publicUser(u) });
 });
@@ -310,6 +335,8 @@ function createResetLink(userId) {
 
 // Always answers the same way so it can't be used to discover accounts.
 app.post('/api/password/forgot', (req, res) => {
+  guard(res, [limits.forgot, req.ip]);
+  limits.forgot.hit(req.ip);
   const login = String(req.body?.login || '').trim();
   const u = login && db.prepare('SELECT * FROM users WHERE (username = ? OR lower(email) = lower(?)) AND active = 1 AND deleted_at IS NULL').get(login, login);
   if (u?.email) {
@@ -322,8 +349,9 @@ app.post('/api/password/forgot', (req, res) => {
 app.post('/api/password/reset', (req, res) => {
   const { token, password } = req.body || {};
   if (!password || password.length < 6) fail(400, 'Password must be at least 6 characters');
+  guard(res, [limits.reset, req.ip]);
   const r = db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(sha256(String(token || '')));
-  if (!r || r.used_at || r.expires_at < Date.now()) fail(400, 'This reset link is invalid or has expired — ask for a new one');
+  if (!r || r.used_at || r.expires_at < Date.now()) { limits.reset.hit(req.ip); fail(400, 'This reset link is invalid or has expired — ask for a new one'); }
   const u = getUser(r.user_id);
   if (!u || u.deleted_at || !u.active) fail(400, 'This account is not active');
   tx(() => {
@@ -469,7 +497,7 @@ function playoffGames(rounds) {
 }
 
 app.post('/api/drafts', auth, admin, (req, res) => {
-  const { name, season, kind, mode, order_type, warn_secs, user_ids, rounds, playoff_order, timeout_secs } = req.body || {};
+  const { name, season, kind, mode, order_type, warn_secs, user_ids, rounds, playoff_order, timeout_secs, remind_secs } = req.body || {};
   if (!name?.trim()) fail(400, 'Name is required');
   validateParticipants((user_ids || []).map(Number));
   const k = kind === 'playoff' ? 'playoff' : 'season';
@@ -493,7 +521,8 @@ app.post('/api/drafts', auth, admin, (req, res) => {
       .run(name.trim(), (season || '').trim(), k, clean.some(g => g.single) ? (clean.every(g => g.single) ? 'single' : 'mixed') : 'pair', mode === 'async' ? 'async' : 'live',
         order_type === 'linear' ? 'linear' : 'snake', Math.max(0, Number(warn_secs ?? 120) || 0), req.user.id, notes);
     const draftId = Number(d.lastInsertRowid);
-    db.prepare('UPDATE drafts SET timeout_secs = ? WHERE id = ?').run(clampTimeout(timeout_secs ?? 180), draftId);
+    db.prepare('UPDATE drafts SET timeout_secs = ?, remind_secs = ? WHERE id = ?')
+      .run(clampTimeout(timeout_secs ?? 180), cleanRemindSecs(remind_secs ?? defaultRemindSecs(mode)), draftId);
     const insO = db.prepare('INSERT INTO draft_order (draft_id, position, user_id) VALUES (?, ?, ?)');
     order.forEach((uid, i) => insO.run(draftId, i + 1, uid));
     clean.forEach(g => insertGame(draftId, g));
@@ -591,7 +620,7 @@ app.post('/api/drafts/:id/start', auth, admin, (req, res) => {
   if (!d) fail(404, 'Draft not found');
   if (d.status !== 'setup') fail(400, 'Draft already started');
   const now = Date.now();
-  db.prepare("UPDATE drafts SET status = 'live', started_at = ?, clock_started_at = ?, paused_ms = 0, paused_at = NULL WHERE id = ?")
+  db.prepare("UPDATE drafts SET status = 'live', started_at = ?, clock_started_at = ?, paused_ms = 0, reminders_sent = 0, paused_at = NULL WHERE id = ?")
     .run(now, now, d.id);
   if (d.mode === 'async') notifyOnClock(d.id);
   broadcast(d.id); broadcast('home');
@@ -623,7 +652,7 @@ app.post('/api/drafts/:id/pick', auth, (req, res) => {
       .run(id, s.on_clock.overall, s.on_clock.round, s.on_clock.pick_in_round, s.on_clock.user_id, s.on_clock.user_id, gameId, seat, req.user.id, secs, now);
     done = s.picks.length + 1 >= s.draft.total_picks;
     // A pick always restarts the clock for the next partner — even if it was paused when the pick was made.
-    db.prepare(`UPDATE drafts SET clock_started_at = ?, paused_ms = 0, paused_at = NULL, status = ?, completed_at = ? WHERE id = ?`)
+    db.prepare(`UPDATE drafts SET clock_started_at = ?, paused_ms = 0, reminders_sent = 0, paused_at = NULL, status = ?, completed_at = ? WHERE id = ?`)
       .run(now, done ? 'complete' : 'live', done ? now : null, id);
   });
   if (!done && mode === 'async') notifyOnClock(id);
@@ -679,9 +708,10 @@ app.post('/api/drafts/:id/timeout', auth, (req, res) => {
 app.put('/api/drafts/:id/settings', auth, admin, (req, res) => {
   const id = Number(req.params.id);
   draftState(id);
-  const { timeout_secs, warn_secs } = req.body || {};
+  const { timeout_secs, warn_secs, remind_secs } = req.body || {};
   if (timeout_secs !== undefined) db.prepare('UPDATE drafts SET timeout_secs = ? WHERE id = ?').run(clampTimeout(timeout_secs), id);
   if (warn_secs !== undefined) db.prepare('UPDATE drafts SET warn_secs = ? WHERE id = ?').run(Math.max(0, Math.round(Number(warn_secs) || 0)), id);
+  if (remind_secs !== undefined) db.prepare('UPDATE drafts SET remind_secs = ? WHERE id = ?').run(cleanRemindSecs(remind_secs), id);
   broadcast(id);
   res.json(draftState(id));
 });
@@ -700,14 +730,14 @@ app.post('/api/drafts/:id/control', auth, admin, (req, res) => {
   };
   if (action === 'reset_clock') {
     if (d.status !== 'live') fail(400, 'Draft is not live');
-    db.prepare('UPDATE drafts SET clock_started_at = ?, paused_ms = 0, paused_at = CASE WHEN paused_at IS NULL THEN NULL ELSE ? END WHERE id = ?').run(now, now, id);
+    db.prepare('UPDATE drafts SET clock_started_at = ?, paused_ms = 0, reminders_sent = 0, paused_at = CASE WHEN paused_at IS NULL THEN NULL ELSE ? END WHERE id = ?').run(now, now, id);
   } else if (action === 'restart') {
     endTimeout(id);
-    tx(() => { clearPicks(); db.prepare("UPDATE drafts SET status = 'live', started_at = ?, completed_at = NULL, clock_started_at = ?, paused_ms = 0, paused_at = NULL WHERE id = ?").run(now, now, id); });
+    tx(() => { clearPicks(); db.prepare("UPDATE drafts SET status = 'live', started_at = ?, completed_at = NULL, clock_started_at = ?, paused_ms = 0, reminders_sent = 0, paused_at = NULL WHERE id = ?").run(now, now, id); });
     if (d.mode === 'async') notifyOnClock(id);
   } else if (action === 'reset') {
     endTimeout(id);
-    tx(() => { clearPicks(); db.prepare("UPDATE drafts SET status = 'setup', started_at = NULL, completed_at = NULL, clock_started_at = NULL, paused_ms = 0, paused_at = NULL WHERE id = ?").run(id); });
+    tx(() => { clearPicks(); db.prepare("UPDATE drafts SET status = 'setup', started_at = NULL, completed_at = NULL, clock_started_at = NULL, paused_ms = 0, reminders_sent = 0, paused_at = NULL WHERE id = ?").run(id); });
   } else fail(400, 'Unknown action');
   broadcast(id); broadcast('home'); broadcast('trades');
   res.json(draftState(id));
@@ -744,7 +774,7 @@ app.post('/api/drafts/:id/undo', auth, admin, (req, res) => {
     db.prepare('DELETE FROM picks WHERE id = ?').run(last.id);
     // Put the previous picker back on the clock, keeping the time they had already used.
     const now = Date.now();
-    db.prepare(`UPDATE drafts SET status = 'live', completed_at = NULL, clock_started_at = ?, paused_ms = 0, paused_at = NULL WHERE id = ?`)
+    db.prepare(`UPDATE drafts SET status = 'live', completed_at = NULL, clock_started_at = ?, paused_ms = 0, reminders_sent = 0, paused_at = NULL WHERE id = ?`)
       .run(now - Math.round((last.seconds_taken || 0) * 1000), id);
     // During a time out the clock stays stopped (it restarts at time in).
     if (d.timeout_ends_at) db.prepare('UPDATE drafts SET paused_at = ?, timeout_paused_clock = 1 WHERE id = ?').run(now, id);
@@ -1001,6 +1031,19 @@ app.use((err, _req, res, _next) => {
   if (!(err instanceof HttpError)) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Server error' });
 });
+
+// Automatic reminder emails: check live drafts every minute.
+function checkReminders() {
+  for (const { id } of db.prepare("SELECT id FROM drafts WHERE status = 'live' AND remind_secs > 0").all()) {
+    try {
+      const s = draftState(id);
+      if (!s.on_clock || !reminderDue(s.draft, s.draft.elapsed_ms)) continue;
+      db.prepare('UPDATE drafts SET reminders_sent = reminders_sent + 1 WHERE id = ?').run(id);
+      notifyOnClock(id, true);
+    } catch (e) { console.error('[reminders]', e.message); }
+  }
+}
+setInterval(checkReminders, Number(process.env.REMINDER_CHECK_MS) || 60000);
 
 // Time outs that were running when the server restarted still end on time.
 for (const d of db.prepare('SELECT id, timeout_ends_at FROM drafts WHERE timeout_ends_at IS NOT NULL').all()) scheduleTimeoutEnd(d.id, d.timeout_ends_at);

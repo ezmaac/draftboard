@@ -2,7 +2,7 @@
 
 > **Purpose of this document.** A complete, self-contained specification for (re)building the Leafs Ticket Draft web application. Give it to an AI coding assistant (Claude Code, Antigravity, etc.) or a developer, together with the data files listed in §14, and ask them to build the app. It describes *what* the app must do and the decisions already made, plus the reference architecture of the current build.
 >
-> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (Gmail email settings, test email, .env file).
+> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (sign-in protection, automatic reminders, automated tests, Railway hosting).
 
 ---
 
@@ -82,11 +82,12 @@ Rules:
 ### 3.6 Draft modes
 - **Live:** everyone together; board updates instantly.
 - **By email (async):** after each pick (and at start) the partner now on the clock gets a "You're on the clock" email with a link. Any partner can re-send it (✉ reminder).
+- **Automatic reminders** (any draft mode; per-draft setting `remind_secs`, 0 = off): each time the partner on the clock has been on it for another interval, they get a "Reminder: You're on the clock … you've been on the clock for N" email. Paused and time-out time don't count; none are sent during a time out; **at most 3 per pick**; the count resets whenever a new pick goes on the clock (pick, undo, restart, reset). Interval 1 minute – 7 days, chosen as Off or "every N minutes/hours". Defaults: **email drafts on, every 12 hours; live drafts off**. A server job checks live drafts every minute. Respects each partner's email opt-out.
 
 ### 3.7 Commissioner draft controls
 - Start draft; draft on behalf of the partner on the clock.
 - Pause/resume; **end time out**; **restart this pick's clock** (back to 0:00); undo last pick.
-- **Settings** (any time): time-out length and clock-warning minutes.
+- **Settings** (any time): time-out length, clock-warning minutes, and automatic reminders (off / every N minutes or hours).
 - **Restart draft:** clear all picks (and any trades from it) and start again at pick 1 (stays live).
 - **Reset to setup:** clear all picks (and trades) and stop; partners and order can then be edited.
 - **Edit partners & order** (setup only); playoff drafts use the reuse/re-draw choice.
@@ -145,12 +146,12 @@ Sort by score (ties → earlier game). Return the **top 3** with reasons (each r
 
 Navigation (top bar): **Drafts · History · Trades · Partners** (commissioner only) **· Profile · Log out**. On phones (≤700px) the links collapse behind a ☰ menu.
 
-1. **Log in / Sign up** — username, password; sign-up adds display name, email, invite code. "Forgot your password?" link. **Every password box (here, Reset password and Profile) has a Show/Hide toggle** (switches the input between hidden and visible text; accessible label/pressed state).
+1. **Log in / Sign up** — (see §10 sign-in protection) username, password; sign-up adds display name, email, invite code. "Forgot your password?" link. **Every password box (here, Reset password and Profile) has a Show/Hide toggle** (switches the input between hidden and visible text; accessible label/pressed state).
 2. **Forgot password** — username or email → emails a single-use reset link valid 2 hours. Always answers the same way (no account discovery). If email isn't configured, says so and suggests asking the commissioner.
 3. **Reset password** (`#/reset/<token>`) — new password + confirm; logs the user in; ends other sessions.
 4. **Drafts (home)** — current drafts (live/setup) with status pills, kind, mode, "who's on the clock and for how long", a "⏸ time out" note when one is running, buttons (Enter draft room / Your pick → / Preview board / Start draft / Delete); the latest four past drafts with a link to all. Commissioner: **+ New draft**.
 5. **New draft** (commissioner)
-   - Details: draft type (season / playoff), name (auto-filled), season, order type, live vs email, clock warning minutes, **time-out length** (minutes, default 3).
+   - Details: draft type (season / playoff), name (auto-filled), season, order type, live vs email, clock warning minutes, **time-out length** (minutes, default 3), **automatic email reminders** (Off / every N minutes or hours; switching to email mode sets every 12 hours, live sets Off).
    - **Participating partners** (checkboxes; active partners only; any number ≥2).
    - **Selection order**: season → last season's order shown, rotated order pre-filled, reorder ▲▼, Use rotation, Randomize. Playoff → random-draw note, or reuse/new-random choice.
    - Season: **Schedule** source (bundled official CSV(s), paste/upload CSV, by hand, sample) with summary (games by type/month, picks each, extras) and a **games table** (remove rows, add a game).
@@ -252,16 +253,17 @@ Tiles use the team's main colour, a stripe in the second colour and the given te
 
 ## 10. Reference architecture (current build)
 - **Runtime:** Node.js ≥ 22.13, **Express 5**, **built-in `node:sqlite`** (no native modules), `nodemailer` 6. No front-end framework or build step: a single-page app in `public/` (`index.html`, `app.css`, `app.js`) with hash routing (`#/`, `#/new`, `#/board/:id`, `#/history`, `#/history/:id`, `#/import`, `#/trades`, `#/partners`, `#/profile`, `#/login`, `#/forgot`, `#/reset/:token`).
+- **Sign-in protection** (`src/ratelimit.js`, in-memory per process): wrong passwords — 8 per IP+username and 30 per IP per 15 min; failed sign-ups (wrong invite code) — 10 per IP per hour; password-reset requests — 5 per IP per hour; bad reset links — 10 per IP per 15 min. Over the limit → HTTP 429 with `Retry-After` and "Too many attempts — please wait N minutes and try again". A successful login clears that username's count. Uses the client IP from the proxy (`trust proxy`).
 - **Auth:** scrypt password hashes (random salt); session token in `sessions` table; cookie `sid` HttpOnly, SameSite=Lax, 30 days, `Secure` behind HTTPS (`trust proxy`).
 - **Live updates:** Server-Sent Events at `/api/events/:key` (`key` = draft id, `home`, or `trades`); events `update` (refetch) and `presence` (`{online:[userIds]}`); 25s keep-alive pings. Clients refetch state on `update`.
-- **Files:** `server.js` (routes and draft/trade logic), `src/db.js` (schema + additive migrations), `src/schedule.js` (CSV parsing, sample schedule), `src/teams.js` (teams, colours, lookup), `src/suggest.js` (preferences + scoring), `src/mail.js`, `tools/convert_ticket_tracker.py`, `schedules/*.csv`, `history/*`.
+- **Files:** `server.js` (routes and draft/trade logic), `src/db.js` (schema + additive migrations), `src/schedule.js` (CSV parsing, sample schedule), `src/teams.js` (teams, colours, lookup), `src/suggest.js` (preferences + scoring), `src/mail.js`, `src/ratelimit.js` (sign-in limits), `src/reminders.js` (reminder timing), `test/` (automated tests), `tools/convert_ticket_tracker.py`, `schedules/*.csv`, `history/*`.
 - **Robustness details:** route-sequence guard so a slow page never draws over a newer one; popups close on navigation; live-update listeners torn down on navigation; transactions (`BEGIN IMMEDIATE`) around picks, trades, imports.
 
 ### 10.1 Data model (SQLite)
 - `users`(id, username UNIQUE NOCASE, display_name, email, notify_email, color, favorite_player, is_admin, active, deleted_at, prefs JSON, password_hash, created_at)
 - `sessions`(token PK, user_id, expires_at)
 - `password_resets`(token_hash PK [sha256], user_id, expires_at, used_at)
-- `drafts`(id, name, season, kind season|playoff, seat_mode pair|single|mixed, mode live|async, order_type snake|linear, warn_secs, timeout_secs [default 180], timeout_by, timeout_ends_at, timeout_paused_clock, status setup|live|complete, source app|import, notes, order_recorded, created_by, created_at, started_at, completed_at, clock_started_at, paused_at, paused_ms)
+- `drafts`(id, name, season, kind season|playoff, seat_mode pair|single|mixed, mode live|async, order_type snake|linear, warn_secs, timeout_secs [default 180], timeout_by, timeout_ends_at, timeout_paused_clock, remind_secs, reminders_sent, status setup|live|complete, source app|import, notes, order_recorded, created_by, created_at, started_at, completed_at, clock_started_at, paused_at, paused_ms)
 - `draft_order`(draft_id, position, user_id)
 - `games`(id, draft_id, date '' or YYYY-MM-DD, time '' or HH:MM, opponent, type, price [pair], seats=2, single 0|1, round, game_no, notes)
 - `picks`(id, draft_id, overall, round, pick_in_round, user_id [drafter], owner_id [current], game_id, seat, made_by, seconds_taken NULL for imports, picked_at; UNIQUE(draft_id, overall), UNIQUE(draft_id, game_id, seat))
@@ -272,7 +274,7 @@ Auth: `POST register | login | logout`, `GET/PUT me`, `GET/PUT me/prefs`, `PUT m
 Email (commissioner): `GET mail/status`, `POST mail/test`.
 Partners (commissioner): `GET users` (any user), `PUT users/:id` {active, is_admin}, `DELETE users/:id`, `POST users/:id/reset-link`.
 Reference: `GET teams`, `GET schedules`, `POST schedule/preview` {source bundled|csv|none|sample}.
-Drafts: `GET drafts`, `POST drafts` (season: games; playoff: rounds + playoff_order), `GET drafts/next-order`, `GET drafts/playoff-prior?season=&before=`, `GET drafts/:id`, `GET drafts/:id/suggestion`, `DELETE drafts/:id`, `POST drafts/:id/start | pick {game_id} | pause | undo | nudge | control {action: reset_clock|restart|reset} | timeout {action: start|end}`, `PUT drafts/:id/settings {timeout_secs, warn_secs}`, `PUT drafts/:id/order {user_ids, playoff_order}`, `POST drafts/:id/games`, `PUT/DELETE drafts/:id/games/:gid`.
+Drafts: `GET drafts`, `POST drafts` (season: games; playoff: rounds + playoff_order), `GET drafts/next-order`, `GET drafts/playoff-prior?season=&before=`, `GET drafts/:id`, `GET drafts/:id/suggestion`, `DELETE drafts/:id`, `POST drafts/:id/start | pick {game_id} | pause | undo | nudge | control {action: reset_clock|restart|reset} | timeout {action: start|end}`, `PUT drafts/:id/settings {timeout_secs, warn_secs, remind_secs}`, `PUT drafts/:id/order {user_ids, playoff_order}`, `POST drafts/:id/games`, `PUT/DELETE drafts/:id/games/:gid`.
 History: `POST drafts/import`, `GET/POST history/bundled`, `GET history/summary`.
 Trades: `GET trades[?draft_id]`, `POST trades`, `POST trades/:id/accept|decline|cancel`.
 Live: `GET events/:key` (SSE).
@@ -294,7 +296,12 @@ Settings can be placed in a git-ignored **`.env`** file (template: `.env.example
 | `LOGO_URL` | NHL logo CDN template | Team logo images; empty = off |
 
 ## 12. Deployment
-Single Node process + SQLite file on a **persistent volume**. Provided: `Dockerfile` (node:22-slim, `DB_FILE=/data/draftboard.db`, port 8080) and `fly.toml` (Toronto region `yyz`, volume `draftboard_data` at `/data`, HTTPS forced, `/healthz` check). Recommended host: Fly.io (~US$2–5/month). Back up the database file periodically.
+Single Node process + SQLite file on a **persistent volume**. Provided: `Dockerfile` (node:22-slim, `DB_FILE=/data/draftboard.db`, port 8080; the host's `PORT` overrides it) and `fly.toml` (Toronto region `yyz`, volume `draftboard_data` at `/data`, HTTPS forced, `/healthz` check).
+- **Current host: Railway** — builds from the Dockerfile; a **volume mounted at `/data`** is required (else data is lost on redeploy) with scheduled volume backups enabled; secrets set as service Variables; public domain gives HTTPS; deploys from the connected GitHub branch.
+- Alternative: Fly.io (~US$2–5/month).
+
+## 12a. Automated tests
+`npm test` runs `test/*.test.js` with Node's built-in test runner (no extra dependencies): unit tests for schedule parsing, team lookup, preferences/suggestions, reminder timing and the rate limiter; and API tests that start a real server (free port, throwaway database, fake SMTP server, `REMINDER_MIN_SECS=1` and `REMINDER_CHECK_MS=200` to make reminders fast) and cover sign-up/invite code, sign-in limits, commissioners, test email, snake order, pick rules, pause/time outs, undo, private suggestions, trades, playoff rounds/single seats, reminders, and the history import totals. All must pass before a change is deployed; tests are updated with behaviour changes.
 
 ## 13. Acceptance checklist
 A rebuild is complete when all of these work:
@@ -313,6 +320,9 @@ A rebuild is complete when all of these work:
 11. Phone layout at 390px: no horizontal scroll, games visible on first screen, floating Draft button.
 12. Password reset via emailed link and via commissioner link (single use, 2 hours).
 13. With `SMTP_USER`/`SMTP_PASS` set, **Send test email to me** delivers a message from the configured sender; with a wrong setting it shows the error; with none, the panel says email isn't set up.
+14. **Sign-in protection:** the 9th wrong password for a username within 15 minutes gets "Too many attempts" (other usernames unaffected); the 6th reset-link request in an hour is refused.
+15. **Automatic reminders:** with reminders on, the partner on the clock gets a reminder each interval, at most 3 per pick, none during a time out, none once turned off; email drafts default to every 12 hours, live drafts to off.
+16. `npm test` passes.
 
 ## 14. Data files to supply with this document
 - `schedules/TML_2026-2027.csv` — official 2026-27 home schedule (Type, Month, Day, Date, Team, Time, Price, TimeStamp, …).
