@@ -210,7 +210,8 @@ describe('email via Resend', () => {
   before(async () => {
     rs = await startFakeResend();
     app = await startServer({ RESEND_API_KEY: 're_test_123', RESEND_API_URL: rs.url, MAIL_REPLY_TO: 'TicketTracker.Notification@gmail.com',
-      SMTP_USER: 'ignored@gmail.com', SMTP_PASS: 'ignored' });   // Resend takes priority over SMTP
+      SMTP_USER: 'ignored@gmail.com', SMTP_PASS: 'ignored',   // Resend takes priority over SMTP
+      'Resend_Api_Key ': 'typo' });                               // a look-alike name should be flagged
     admin = client(app.url); await admin.signup('boss', 'Boss');
   });
   after(async () => { await app?.stop(); rs?.close(); });
@@ -220,6 +221,14 @@ describe('email via Resend', () => {
     assert.equal(st.provider, 'resend');
     assert.equal(st.from, 'Leafs Ticket Draft <notifications@ticketdraft.ca>');
     assert.equal(st.reply_to, 'TicketTracker.Notification@gmail.com');
+  });
+
+  it('lists which email settings it can see (names only, never values)', async () => {
+    const st = await admin.get('/api/mail/status');
+    assert.equal(st.detected.set.RESEND_API_KEY, true);
+    assert.equal(st.detected.set.SMTP_URL, false);
+    assert.deepEqual(st.detected.unrecognised, ['Resend_Api_Key ']);
+    assert.ok(!JSON.stringify(st).includes('re_test_123'), 'the key itself must never be returned');
   });
 
   it('sends the test email through the Resend API', async () => {

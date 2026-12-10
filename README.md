@@ -69,6 +69,8 @@ Railway blocks SMTP (Gmail) on its Free, Trial and Hobby plans, so the live site
    Seal `RESEND_API_KEY` if Railway offers it, then redeploy.
 5. On ticketdraft.ca: **Partners → Email notifications** should say "Sending via **Resend**". Click **Send test email to me** — it shows ✅ or Resend's exact error (e.g. "domain is not verified").
 
+**Still says "Not set up"?** The panel lists which settings the server can see (✓/✗, names only) and flags look-alike names it ignores. If `RESEND_API_KEY` shows ✗: (1) after saving variables, click **Deploy** on the banner Railway shows — staged changes don't reach the running app until deployed; (2) check the variable is on the **app service** (not the volume) and in the same **environment** (e.g. production) as ticketdraft.ca; shared/project variables must also be added to the service; (3) the name must be exactly `RESEND_API_KEY` — no spaces or lowercase.
+
 If the key is ever exposed, delete it in Resend and create a new one. The `notifications@` address doesn't need a real mailbox — it only sends; replies go to the Gmail address.
 
 ### Email notifications with Gmail (SMTP) — on your own computer

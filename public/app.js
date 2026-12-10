@@ -313,6 +313,10 @@
     el.innerHTML = `<h2>Email notifications</h2>
       ${st.enabled ? `<p>✅ Sending via <b>${st.provider === 'resend' ? 'Resend' : 'SMTP (Gmail)'}</b> from <b>${esc(st.from)}</b>${st.reply_to ? `; replies go to <b>${esc(st.reply_to)}</b>` : ''}. Links in emails point to <code>${esc(st.app_url)}</code>.</p>`
         : `<p>⚠️ Not set up — emails are only written to the server log. On Railway set <code>RESEND_API_KEY</code> (see the README, “Email notifications”); on your own computer Gmail’s <code>SMTP_USER</code>/<code>SMTP_PASS</code> also work.</p>`}
+      ${st.detected ? `<p class="small muted">Settings this server can see:
+        ${Object.entries(st.detected.set).map(([k, v]) => `<code class="${v ? 'env-on' : 'env-off'}">${v ? '✓' : '✗'} ${esc(k)}</code>`).join(' ')}
+        ${st.detected.unrecognised.length ? `<br><span class="error">Ignored — name not recognised (check spelling/spaces): ${st.detected.unrecognised.map(k => `<code>${esc(JSON.stringify(k))}</code>`).join(' ')}</span>` : ''}
+        ${!st.enabled ? '<br>Added a variable on Railway but it shows ✗? Make sure it is on the app service, in the same environment, and that you clicked <b>Deploy</b> to apply the change.' : ''}</p>` : ''}
       <div class="row"><button class="btn" id="mailTest" ${st.enabled ? '' : 'disabled'}>Send test email to me</button>
         <span class="small muted">${state.me.email ? `Goes to ${esc(state.me.email)}` : 'Add your email on your Profile first'}</span></div>
       <p class="small" id="mailResult"></p>`;

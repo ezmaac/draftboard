@@ -57,7 +57,18 @@ async function send(to, subject, text, path = '/') {
   } catch (e) { console.error(`[mail:${provider}] failed:`, e.message); return { ok: false, error: e.message }; }
 }
 
+const KNOWN = ['RESEND_API_KEY', 'MAIL_FROM', 'MAIL_REPLY_TO', 'SMTP_USER', 'SMTP_PASS', 'SMTP_URL', 'APP_URL'];
+/**
+ * Which email settings this server can see — names only, never values — to help fix setup problems.
+ * `unrecognised` lists look-alike names (e.g. "Resend_Api_Key", or a trailing space) that are ignored.
+ */
+function detected() {
+  const set = Object.fromEntries(KNOWN.map(k => [k, !!String(process.env[k] || '').trim()]));
+  const unrecognised = Object.keys(process.env).filter(k => !KNOWN.includes(k) && /resend|smtp|mail_(from|reply)/i.test(k) && !/^(RESEND_API_URL|SMTP_HOST|SMTP_PORT)$/.test(k));
+  return { set, unrecognised };
+}
+
 /** How mail is sent (no secrets) — shown to commissioners. */
-const status = () => ({ enabled: !!provider, provider, from: provider ? FROM : null, reply_to: provider ? REPLY_TO : null, app_url: APP_URL });
+const status = () => ({ enabled: !!provider, provider, from: provider ? FROM : null, reply_to: provider ? REPLY_TO : null, app_url: APP_URL, detected: detected() });
 
 module.exports = { send, status, enabled: !!provider, APP_URL };

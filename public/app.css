@@ -479,3 +479,6 @@ body.in-timeout .board .card:not(.taken):hover { transform: none; box-shadow: no
 .remind-field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .remind-field select, .remind-field input { width: auto; min-width: 0; }
 .remind-field input { width: 80px; }
+
+code.env-on { color: #8ff0b6; }
+code.env-off { color: var(--muted); }
