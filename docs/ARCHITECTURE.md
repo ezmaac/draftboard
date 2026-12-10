@@ -1,6 +1,6 @@
 # Leafs Ticket Draft — Architecture Overview
 
-*A plain-language summary of how the app is built and how its data is managed. Last updated: 2026-12-10.*
+*A plain-language summary of how the app is built, how its data is managed, and how the live site at **ticketdraft.ca** is put together. Last updated: 2026-12-10.*
 
 > Keep this document current: any change to the app's components, data storage, dependencies, hosting or live-update approach must be reflected here (see `CLAUDE.md`). For full technical detail see §10 of [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
@@ -16,10 +16,70 @@ A **full-stack** web app — browser front end, server back end and database —
  │                          │◀──live────│  • live-update hub (SSE)          │   ┌────────────────────────┐
  │ EventSource (live feed)  │  updates  │  • suggestion scoring             │──▶│ Bundled files:         │
  └──────────────────────────┘           │  • time-out timers                │   │ schedules/*.csv        │
-          │                             │  • email sender (nodemailer) ─────┼──▶│ history/*.csv          │
+          │                             │  • email sender (Resend/SMTP) ────┼──▶│ history/*.csv          │
           └─▶ NHL logo images, Google Fonts (loaded directly by the browser)│   └────────────────────────┘
                                         └───────────────────────────────────┘
 ```
+
+## 0. The live site — how it is put together
+The app at **https://ticketdraft.ca** is built from a handful of outside services, each doing one job:
+
+```
+                 ┌──────────────────────────── Cloudflare ─────────────────────────────┐
+  Partners ─────▶│ ticketdraft.ca: domain registration + DNS                            │
+  (phone/PC)     │  • web record → points the domain at Railway                         │
+                 │  • Resend records (SPF/DKIM) → prove emails from ticketdraft.ca real  │
+                 └───────────────┬──────────────────────────────────────────────────────┘
+                                 │ HTTPS
+                                 ▼
+  GitHub ──deploys──▶ ┌─────────────── Railway ───────────────┐        ┌──── Resend ────┐
+  ezmaac/draftboard   │ App service: the Node.js app,          │─HTTPS─▶│ sends email as  │──▶ partners'
+  (the code)          │ built from the Dockerfile               │  API   │ notifications@ │    inboxes
+                      │ Variables: settings + secrets          │        │ ticketdraft.ca │
+                      │ Volume: leafs-ticket-draft-volume      │        └───────┬────────┘
+                      │  (/data/draftboard.db — the database)  │                │ replies
+                      │  + scheduled backups                   │                ▼
+                      └────────────────────────────────────────┘     TicketTracker.Notification
+                                                                       @gmail.com (inbox)
+  The browser also loads team logos (NHL's public logo server) and fonts (Google Fonts) directly.
+```
+
+| Service | Role | What's set up there |
+|---|---|---|
+| **GitHub** — `ezmaac/draftboard` | Holds the code and all project documents | Railway deploys automatically when the connected branch changes |
+| **Railway** (railway.com) — Free plan now, Hobby planned | Hosting: runs the app 24/7 with HTTPS | **App service** built from the `Dockerfile`; **Variables** hold the settings and secrets (invite code, `APP_URL=https://ticketdraft.ca`, `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO`); custom domain **ticketdraft.ca** attached |
+| **Railway volume** — `leafs-ticket-draft-volume` | Permanent storage for the database | Mounted at `/data` (the app's database file is `/data/draftboard.db`); scheduled backups. Without it, every redeploy would start with an empty database |
+| **Cloudflare** | Domain registration and DNS for **ticketdraft.ca** | A record pointing ticketdraft.ca at Railway (as Railway instructs for custom domains), plus Resend's verification records (SPF/DKIM — TXT/MX) |
+| **Resend** (resend.com) — free plan | Sends all app emails over HTTPS | Domain **ticketdraft.ca** verified; an API key with sending access (stored only in Railway Variables). Free plan: 100 emails/day, 3,000/month — far more than needed |
+| **Gmail** — TicketTracker.Notification@gmail.com | Inbox for replies | Set as the reply-to address on every email. (Its SMTP sending is only used when running the app on a personal computer — Railway blocks SMTP below its Pro plan) |
+| **NHL logo server, Google Fonts** | Team logos and typefaces | Nothing to set up; loaded by each partner's browser |
+
+**How a change reaches the live site**
+1. Code and documents are updated in GitHub (and `npm test` passes).
+2. Railway notices the change on the branch it watches, rebuilds from the `Dockerfile` and restarts the app. The database on the volume is untouched.
+3. New columns are added automatically at start-up, so existing drafts and history carry over.
+
+**Where settings and secrets live**
+- **Live site:** Railway → app service → **Variables**. Railway has no `.env` file; its Raw Editor takes the same `NAME=value` lines. Variable changes only take effect after Railway **deploys** them.
+- **Personal computer:** a private `.env` file (git-ignored; template `.env.example`).
+- Secrets (the Resend API key, any Gmail app password) never go in the code, documents or chat. The **Partners → Email notifications** panel shows which settings the server can see — names only, never values.
+
+**Running costs (approximate)**
+| Item | Cost |
+|---|---|
+| Railway | Free plan now; Hobby (~US$5/month) planned. Pro (~US$20/month) isn't needed — email goes through Resend, not SMTP |
+| Cloudflare domain | Yearly renewal of ticketdraft.ca, at Cloudflare's at-cost registrar price |
+| Resend | Free plan |
+| GitHub, Gmail, NHL logos, Google Fonts | Free |
+
+**If something breaks — where to look**
+| Symptom | Likely place |
+|---|---|
+| ticketdraft.ca doesn't load | Railway (is the service running? did the last deploy fail?) then Cloudflare DNS |
+| Data disappeared after a deploy | Railway volume: is it attached and mounted at `/data` (or does `DB_FILE` match)? Restore from a volume backup |
+| Emails stopped / test email fails | Partners → Email notifications (shows Resend's exact error), then Resend dashboard (domain still verified? key still valid? daily limit?) |
+| Links in emails go to the wrong address | `APP_URL` variable on Railway |
+| A setting change didn't take effect | Railway shows a pending change — click **Deploy** |
 
 ## 1. Front end — runs in the browser
 - **A single page that redraws itself** for each screen. Screens are addresses after `#` (e.g. `#/board/5`, `#/history`).
@@ -66,9 +126,9 @@ A **full-stack** web app — browser front end, server back end and database —
 | Need | Detail |
 |---|---|
 | Software | **Node.js 22.13+** only. `npm install` adds just two libraries: **express** and **nodemailer**. |
-| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently on Railway at https://ticketdraft.ca**, built from the included `Dockerfile`, with the database on a Railway volume (`leafs-ticket-draft-volume`, mounted where `DB_FILE` points — `/data` by default) and scheduled volume backups. Settings are Railway service Variables. Railway allows SMTP only on Pro and above, so email goes through Resend. A Fly.io config is also included as an alternative. |
+| Hosting | One small server with a **persistent disk** (so the database file survives restarts) and **HTTPS**. **Currently Railway** (app service + volume `leafs-ticket-draft-volume` at `/data`, with backups), domain **ticketdraft.ca** via **Cloudflare**, email via **Resend** — see §0. A Fly.io config is also included as an alternative. |
 | Settings | Environment variables, kept in a private, git-ignored **`.env`** file on your computer (template `.env.example`; `npm start` loads it) or as host secrets on Fly.io: invite code, email (`RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` on Railway; or Gmail `SMTP_USER` + `SMTP_PASS` locally), site address (`APP_URL`), logo source, port, database location. Passwords never go in the code. |
-| External services | NHL logo images and Google Fonts (loaded by the browser); Resend (email over HTTPS, free plan) for notifications, with DNS records on ticketdraft.ca; Gmail SMTP for local use. |
+| External services | GitHub (code), Railway (hosting), Cloudflare (domain + DNS), Resend (email), Gmail (reply inbox; SMTP for local use), NHL logo server and Google Fonts — see §0. |
 
 ## 5. Why it's built this way
 - **Good fit for a handful of partners:** cheap to host, nothing to administer, one file to back up, very few dependencies to keep up to date.

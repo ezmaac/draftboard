@@ -299,7 +299,7 @@ Settings can be placed in a git-ignored **`.env`** file (template: `.env.example
 
 ## 12. Deployment
 Single Node process + SQLite file on a **persistent volume**. Provided: `Dockerfile` (node:22-slim, `DB_FILE=/data/draftboard.db`, port 8080; the host's `PORT` overrides it) and `fly.toml` (Toronto region `yyz`, volume `draftboard_data` at `/data`, HTTPS forced, `/healthz` check).
-- **Current host: Railway, custom domain https://ticketdraft.ca** — builds from the Dockerfile; the database is on a Railway volume (`leafs-ticket-draft-volume`) whose mount path must match `DB_FILE` (`/data` by default; else data is lost on redeploy), with scheduled volume backups; settings are service Variables (Raw Editor takes `.env` format); deploys from the connected GitHub branch. **Railway blocks outbound SMTP on Free/Trial/Hobby plans** — Gmail SMTP needs Pro, so the live site sends through Resend (`RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` in Railway Variables).
+- **Current host: Railway, custom domain https://ticketdraft.ca** (registered and DNS-managed at Cloudflare; DNS also carries Resend's SPF/DKIM records) — builds from the Dockerfile; the database is on a Railway volume (`leafs-ticket-draft-volume`) whose mount path must match `DB_FILE` (`/data` by default; else data is lost on redeploy), with scheduled volume backups; settings are service Variables (Raw Editor takes `.env` format); deploys from the connected GitHub branch. **Railway blocks outbound SMTP on Free/Trial/Hobby plans** — Gmail SMTP needs Pro, so the live site sends through Resend (`RESEND_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO` in Railway Variables).
 - Alternative: Fly.io (~US$2–5/month).
 
 ## 12a. Automated tests

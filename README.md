@@ -141,7 +141,7 @@ Railway builds the app from the included `Dockerfile` automatically. Railway has
    Leave `PORT` unset (Railway sets it). Seal `RESEND_API_KEY` if Railway offers it. Save, then redeploy. (Set up Resend first — see "Email notifications with Resend".)
 4. **Check email:** on the live site, **Partners → Email notifications → Send test email to me**.
    Why Resend and not Gmail: **Railway blocks outbound SMTP on the Free, Trial and Hobby plans** (Pro and above only), and recommends HTTPS email services on every plan — see [Railway: Outbound Networking](https://docs.railway.com/networking/outbound-networking).
-5. **Domain:** ticketdraft.ca is attached as a custom domain (HTTPS is automatic).
+5. **Domain:** ticketdraft.ca is registered at **Cloudflare**, which also runs its DNS: one record points the domain at Railway (attached as a custom domain; HTTPS is automatic) and Resend's verification records live alongside it. See `docs/ARCHITECTURE.md` §0 for the full picture.
 6. Deploys happen when the connected GitHub branch changes; make sure Railway is watching the branch you merge into.
 
 ### Fly.io (alternative, ~US$2–5/month)
