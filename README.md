@@ -24,6 +24,7 @@ These are kept in sync with the code — see `CLAUDE.md`.
 - **Live or by email**: a live draft updates instantly for everyone. An email draft sends a "you're on the clock" message after each pick, and anyone can re-send a reminder (✉ button). The home page shows who's on the clock and for how long.
 - **Trades**: once a draft is complete, any partner can propose a trade (games for games, or a one-sided give or request) with a message. The other partner accepts or declines, and the proposer can withdraw. Games already played can't be traded. Trades update current holdings; the original draft results are preserved.
 - **History**: every draft is kept, with the draft order, each partner's holdings, dollar value and pick-time stats, a results-by-round grid, and a timestamped pick log. Past drafts can be imported from a spreadsheet.
+- **Excel export**: anyone can download completed drafts — any or all years — as an `.xlsx` workbook (History → **Export to Excel**, or **Export to Excel** on a draft's results page): a Summary sheet, an All picks sheet ready for sorting/filtering/pivot tables, and optionally one sheet per draft.
 - **Accounts & profiles**: invite-code sign-up, login, and a profile with display name, email, notification opt-out, board colour, favourite Leaf and password change.
 
 ## Run locally

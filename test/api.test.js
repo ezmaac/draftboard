@@ -1,7 +1,7 @@
 // End-to-end API tests against a real server with a throwaway database and a fake mail server.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, startMailSink, startFakeResend, client, sleep } = require('./helpers');
+const { startServer, startMailSink, startFakeResend, client, sleep, readZip } = require('./helpers');
 
 let srv, sink, mark, roba, robp;
 const SCHEDULE = { source: 'bundled', file: 'TML_2026-2027.csv' };
@@ -202,6 +202,42 @@ describe('history', () => {
     const sum = (await mark.get('/api/history/summary'))._data.filter(x => x.season === '2026-27' && x.kind === 'season' && x.source === 'import');
     const v = Object.fromEntries(sum.map(x => [x.user_id, x.value]));
     assert.deepEqual([v[1], v[2], v[3]], [3732, 3708, 3940]);
+  });
+});
+
+describe('Excel export', () => {
+  const download = async (c, q) => {
+    const r = await fetch(`${srv.url}/api/export.xlsx?${q}`, { headers: { Cookie: c.cookie() } });
+    return { status: r.status, type: r.headers.get('content-type'), name: r.headers.get('content-disposition'), buf: Buffer.from(await r.arrayBuffer()) };
+  };
+
+  it('needs a login', async () => {
+    assert.equal((await fetch(`${srv.url}/api/export.xlsx?drafts=all`)).status, 401);
+  });
+
+  it('any partner can export all completed drafts: summary, all picks and a sheet per draft', async () => {
+    const r = await download(roba, 'drafts=all');
+    assert.equal(r.status, 200);
+    assert.match(r.type, /spreadsheetml/);
+    assert.match(r.name, /Leafs-Ticket-Draft-all-drafts\.xlsx/);
+    const files = readZip(r.buf);
+    const sheets = [...files['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]);
+    const complete = (await mark.get('/api/drafts'))._data.filter(d => d.status === 'complete');
+    assert.equal(sheets[0], 'Summary'); assert.equal(sheets[1], 'All picks');
+    assert.equal(sheets.length, 2 + complete.length);
+    const allPicks = files['xl/worksheets/sheet2.xml'];
+    const totalGames = (await Promise.all(complete.map(d => mark.get(`/api/drafts/${d.id}`)))).reduce((a, s) => a + s.picks.length + s.games.filter(g => !s.picks.some(p => p.game_id === g.id)).length, 0);
+    assert.equal((allPicks.match(/<row /g) || []).length, 1 + totalGames);   // header + one row per pick / undrafted game
+    assert.match(files['xl/worksheets/sheet1.xml'], />3732</);             // 2026-27 imported value for Q (Mark)
+  });
+
+  it('exports just the chosen drafts, optionally without per-draft sheets; unfinished drafts are never included', async () => {
+    const drafts = (await mark.get('/api/drafts'))._data;
+    const done = drafts.find(d => d.status === 'complete'), live = drafts.find(d => d.status !== 'complete');
+    const r = await download(mark, `drafts=${done.id},${live.id}&sheets=0`);
+    const sheets = [...readZip(r.buf)['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(sheets, ['Summary', 'All picks']);
+    assert.equal((await download(mark, `drafts=${live.id}`)).status, 400);
   });
 });
 

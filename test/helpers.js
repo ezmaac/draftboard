@@ -103,6 +103,7 @@ function client(url) {
     return { status: res.status, ...data, _data: data };
   }
   return {
+    cookie: () => cookie,
     get: p => call('GET', p), post: (p, b) => call('POST', p, b || {}), put: (p, b) => call('PUT', p, b || {}), del: p => call('DELETE', p),
     async signup(username, display_name = username, extra = {}) {
       return call('POST', '/api/register', { username, display_name, password: 'secret123', invite_code: 'test-code', email: `${username}@example.com`, ...extra });
@@ -110,4 +111,22 @@ function client(url) {
   };
 }
 
-module.exports = { startServer, startMailSink, startFakeResend, client, sleep };
+/** Read a zip (e.g. .xlsx) into { name: text } using its central directory — for checking exports. */
+function readZip(buf) {
+  const zlib = require('node:zlib');
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = buf.readUInt16LE(end + 10); let p = buf.readUInt32LE(end + 16);
+  const out = {};
+  for (let i = 0; i < count; i++) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), nameLen = buf.readUInt16LE(p + 28);
+    const extra = buf.readUInt16LE(p + 30), comment = buf.readUInt16LE(p + 32), offset = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nameLen).toString('utf8');
+    const dataStart = offset + 30 + buf.readUInt16LE(offset + 26) + buf.readUInt16LE(offset + 28);
+    const data = buf.slice(dataStart, dataStart + size);
+    out[name] = (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+    p += 46 + nameLen + extra + comment;
+  }
+  return out;
+}
+
+module.exports = { startServer, startMailSink, startFakeResend, client, sleep, readZip };

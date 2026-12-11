@@ -1,6 +1,6 @@
 # Leafs Ticket Draft — Architecture Overview
 
-*A plain-language summary of how the app is built, how its data is managed, and how the live site at **ticketdraft.ca** is put together. Last updated: 2026-12-10.*
+*A plain-language summary of how the app is built, how its data is managed, and how the live site at **ticketdraft.ca** is put together. Last updated: 2026-12-11.*
 
 > Keep this document current: any change to the app's components, data storage, dependencies, hosting or live-update approach must be reflected here (see `CLAUDE.md`). For full technical detail see §10 of [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
@@ -11,7 +11,7 @@ A **full-stack** web app — browser front end, server back end and database —
   Browser (phone / computer)                Server (one Node.js process)                 Storage
  ┌──────────────────────────┐   HTTPS   ┌───────────────────────────────────┐   ┌────────────────────────┐
  │ Single-page app          │──JSON────▶│ Express web server                │──▶│ SQLite file            │
- │ index.html, app.js,      │◀──────────│  • 46 API routes                  │   │ data/draftboard.db     │
+ │ index.html, app.js,      │◀──────────│  • 47 API routes                  │   │ data/draftboard.db     │
  │ app.css (no framework)   │           │  • draft engine, clock, trades    │   └────────────────────────┘
  │                          │◀──live────│  • live-update hub (SSE)          │   ┌────────────────────────┐
  │ EventSource (live feed)  │  updates  │  • suggestion scoring             │──▶│ Bundled files:         │
@@ -91,17 +91,18 @@ The app at **https://ticketdraft.ca** is built from a handful of outside service
 - **Phone layout** is handled in the same files (a phone-only section of `app.css`).
 
 ## 2. Back end — the server
-- **Node.js 22 + Express 5**: serves the front-end files and the JSON API (46 routes).
+- **Node.js 22 + Express 5**: serves the front-end files and the JSON API (47 routes).
 - **Rules are enforced here**, not just in the browser:
   - **Accounts and security:** invite-code sign-up; passwords stored hashed (scrypt), never in plain text; 30-day login via a secure, HttpOnly session cookie; single-use password-reset links; **sign-in protection** that pauses logins after repeated wrong passwords and limits invite-code guesses and reset requests (`src/ratelimit.js`, kept in memory).
   - **Permissions:** partner vs commissioner (several commissioners allowed, at least one always kept).
   - **Draft engine:** whose turn it is (snake/linear), playoff seat rules, order rotation, server-side random draws, blocking picks during a time out.
   - **Clock:** the server stores *when* a pick went on the clock and how long it has been paused, rather than counting itself — so it stays accurate across restarts.
+  - **Excel export:** builds `.xlsx` workbooks of completed drafts on request (`src/xlsx.js` — written in-house, so no extra library; it zips the spreadsheet XML with Node's built-in compression).
   - **Trades, history imports and suggestion scoring** (`src/suggest.js`) — suggestions are only ever calculated for the person asking.
 - **Timers** end time outs on schedule even if nobody has the board open (re-armed if the server restarts), and a once-a-minute job sends **automatic reminder emails** to whoever has been on the clock too long (`src/reminders.js`).
 - **Email**: on the live site via **Resend**, an email service called over HTTPS (Railway blocks SMTP on its Free/Hobby plans), sent from **notifications@ticketdraft.ca** with replies going to **TicketTracker.Notification@gmail.com**. Gmail over SMTP (nodemailer) also works when running on your own computer. Unconfigured, messages go to the server log. Commissioners can check the setup with a test email on the Partners page.
 
-**Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email) · `src/ratelimit.js` (sign-in protection) · `src/reminders.js` (reminder timing) · `test/` (automated tests).
+**Server files:** `server.js` (routes and logic) · `src/db.js` (database setup) · `src/teams.js` (teams, colours) · `src/schedule.js` (CSV reading) · `src/suggest.js` (preferences and scoring) · `src/mail.js` (email) · `src/ratelimit.js` (sign-in protection) · `src/reminders.js` (reminder timing) · `src/xlsx.js` (Excel export) · `test/` (automated tests).
 
 ## 3. Data — how it is managed
 - **Database: SQLite**, built into Node 22 — no separate database server to install or run. The whole database is **one file**, `data/draftboard.db`. Backing up = copying that file.

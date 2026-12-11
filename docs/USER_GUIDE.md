@@ -1,6 +1,6 @@
 # 🍁 Leafs Ticket Draft — User Guide
 
-*For the ticket partners. Last updated: 2026-12-10.*
+*For the ticket partners. Last updated: 2026-12-11.*
 
 Leafs Ticket Draft is our private website for splitting the Maple Leafs season tickets. It replaces the Ticket Tracker spreadsheet: we draft games on a shared board, trade afterwards, and keep every year's results back to 2002-03.
 
@@ -164,6 +164,18 @@ The other partner gets an email and sees a number on their **Trades** menu. They
   - **Not drafted** — games nobody took.
 
 **Ticket value** is the price for the pair of seats (a single playoff seat counts half), and it includes trades.
+
+### Export to Excel
+Want the results in a spreadsheet? Anyone can download them:
+- On **History**, tap **⬇ Export to Excel**, tick the drafts you want (any years, or **Select all**), and tap **Download .xlsx**.
+- On any finished draft's results page, **⬇ Export to Excel** downloads just that draft.
+
+The file opens in Excel, Numbers or Google Sheets and has:
+- **Summary** — each partner in each draft: games held, Fri–Sun games, Saturdays, ticket value, average and longest pick time, trades.
+- **All picks** — every pick in one table (season, pick number, who drafted it and who holds it now, date, day, opponent, price, time taken…). Use the filter arrows in the header row to sort and filter, or build a pivot table.
+- **One sheet per draft** (optional — untick "Add a sheet for each draft" for a smaller file).
+
+Only finished drafts can be exported.
 
 ---
 

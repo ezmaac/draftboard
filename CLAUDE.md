@@ -21,7 +21,7 @@ Run `npm test` before finishing any change — it must pass. When behaviour chan
 - `server.js` — API routes, draft/clock/trade logic, SSE live updates
 - `src/db.js` — SQLite schema + additive migrations; `src/teams.js` — teams, colours; `src/schedule.js` — CSV parsing; `src/suggest.js` — preferences and suggested-pick scoring; `src/mail.js` — email
 - `public/` — `index.html`, `app.css`, `app.js` (hash-routed SPA)
-- `src/ratelimit.js` — sign-in protection; `src/reminders.js` — automatic reminder timing
+- `src/ratelimit.js` — sign-in protection; `src/reminders.js` — automatic reminder timing; `src/xlsx.js` — Excel (.xlsx) writer for exports
 - `test/` — automated tests (`npm test`)
 - `tools/convert_ticket_tracker.py` — converts the partners' workbook into `history/`
 - `schedules/` — bundled official schedules; `history/` — converted past drafts

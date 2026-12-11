@@ -7,6 +7,7 @@ const mail = require('./src/mail');
 const { cleanPrefs, hasPrefs, suggest } = require('./src/suggest');
 const { Limiter, minutes } = require('./src/ratelimit');
 const { cleanRemindSecs, defaultRemindSecs, reminderDue } = require('./src/reminders');
+const { buildXlsx, cell } = require('./src/xlsx');
 
 // ---- sign-in protection (in-memory, per server process)
 const limits = {
@@ -923,6 +924,102 @@ app.post('/api/history/bundled', auth, admin, (req, res) => {
 });
 
 // Games and value per partner per season, for the all-time view.
+// ---- Excel export of completed drafts
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayOf = date => (date ? DAY_NAMES[new Date(`${date}T12:00:00Z`).getUTCDay()] : '');
+const time12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const teamName = abbr => { const t = BY_ABBR[abbr]; return t ? `${t.city} ${t.name}` : abbr === 'TBD' ? 'TBD' : abbr; };
+const TYPE_NAME = { preseason: 'Preseason', regular: 'Regular season', playoff: 'Playoffs' };
+
+/** Build the workbook for the given completed drafts (newest first). */
+function exportWorkbook(draftIds, perDraft) {
+  const names = Object.fromEntries(db.prepare('SELECT id, display_name FROM users').all().map(u => [u.id, u.display_name]));
+  const drafts = draftIds.map(id => draftState(id)).sort((a, b) => b.draft.season.localeCompare(a.draft.season) || b.draft.id - a.draft.id);
+  const pickCols = [
+    { header: 'Season', width: 9 }, { header: 'Draft', width: 26 }, { header: 'Draft type', width: 10 },
+    { header: 'Pick #', width: 7 }, { header: 'Round', width: 7 }, { header: 'Pick in round', width: 8 },
+    { header: 'Drafted by', width: 14 }, { header: 'Current holder', width: 14 },
+    { header: 'Game date', width: 11 }, { header: 'Day', width: 10 }, { header: 'Start', width: 9 },
+    { header: 'Opponent', width: 22 }, { header: 'Game type', width: 14 }, { header: 'Playoff round', width: 8 }, { header: 'Playoff game', width: 8 },
+    { header: 'Seat', width: 7 }, { header: 'Price (pair)', width: 11 }, { header: 'Value', width: 10 },
+    { header: 'Time taken', width: 10 }, { header: 'Picked at', width: 16 }, { header: 'Notes', width: 30 },
+  ];
+  const pickRows = s => {
+    const d = s.draft, rows = [];
+    const gameMap = Object.fromEntries(s.games.map(g => [g.id, g]));
+    const base = g => [cell.date(g.date), dayOf(g.date), time12(g.time), teamName(g.opponent), TYPE_NAME[g.type] || g.type, cell.int(g.round), cell.int(g.game_no)];
+    for (const p of s.picks) {
+      const g = gameMap[p.game_id];
+      const value = g.price == null ? null : (p.seat ? g.price / g.seats : g.price);
+      rows.push([d.season, d.name, d.kind === 'playoff' ? 'Playoffs' : 'Season',
+        d.order_recorded ? cell.int(p.overall) : null, d.order_recorded ? cell.int(p.round) : null, d.order_recorded ? cell.int(p.pick_in_round) : null,
+        names[p.user_id] || '', names[p.owner_id] || '', ...base(g),
+        p.seat ? `Seat ${p.seat}` : 'Pair', cell.money(g.price), cell.money(value),
+        cell.duration(p.seconds_taken), cell.datetime(p.picked_at),
+        [g.notes, p.owner_id !== p.user_id ? 'traded' : '', p.made_by && p.made_by !== p.user_id ? 'entered by commissioner' : ''].filter(Boolean).join('; ')]);
+    }
+    for (const g of s.games.filter(g => !s.picks.some(p => p.game_id === g.id))) {
+      rows.push([d.season, d.name, d.kind === 'playoff' ? 'Playoffs' : 'Season', null, null, null, '(not drafted)', '', ...base(g),
+        '', cell.money(g.price), null, null, null, g.notes || 'not drafted']);
+    }
+    return rows;
+  };
+
+  // Summary: one row per draft per partner (games held reflect trades).
+  const summaryRows = [];
+  for (const s of drafts) {
+    const d = s.draft, gameMap = Object.fromEntries(s.games.map(g => [g.id, g]));
+    for (const o of s.order) {
+      const held = s.picks.filter(p => p.owner_id === o.user_id), made = s.picks.filter(p => p.user_id === o.user_id);
+      const days = held.map(p => gameMap[p.game_id].date).filter(Boolean).map(x => new Date(`${x}T12:00:00Z`).getUTCDay());
+      const secs = made.map(p => p.seconds_taken).filter(x => x != null);
+      const value = held.reduce((a, p) => { const g = gameMap[p.game_id]; return a + (g.price == null ? 0 : p.seat ? g.price / g.seats : g.price); }, 0);
+      summaryRows.push([d.season, d.name, d.kind === 'playoff' ? 'Playoffs' : 'Season', names[o.user_id] || o.display_name, cell.int(o.position),
+        cell.int(held.length), cell.int(made.length), cell.int(days.filter(x => [0, 5, 6].includes(x)).length), cell.int(days.filter(x => x === 6).length),
+        s.games.some(g => g.price != null) ? cell.money(value) : null,
+        secs.length ? cell.duration(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length)) : null, secs.length ? cell.duration(Math.max(...secs)) : null,
+        cell.int(held.filter(p => p.user_id !== o.user_id).length), cell.int(made.filter(p => p.owner_id !== o.user_id).length),
+        d.order_recorded ? 'Yes' : 'No']);
+    }
+  }
+  const sheets = [
+    { name: 'Summary', before: [[cell.title('Leafs Ticket Draft — results')], [`Exported ${new Date().toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' })} (Toronto) · ${drafts.length} draft${drafts.length === 1 ? '' : 's'} · value = ticket price for the pair (single seats count half); games held include trades`], []],
+      columns: [{ header: 'Season', width: 9 }, { header: 'Draft', width: 26 }, { header: 'Draft type', width: 10 }, { header: 'Partner', width: 14 }, { header: 'Draft slot', width: 8 },
+        { header: 'Games held', width: 9 }, { header: 'Picks made', width: 9 }, { header: 'Fri–Sun games', width: 9 }, { header: 'Saturdays', width: 9 }, { header: 'Ticket value', width: 11 },
+        { header: 'Avg pick time', width: 10 }, { header: 'Longest pick', width: 10 }, { header: 'Traded in', width: 8 }, { header: 'Traded away', width: 8 }, { header: 'Pick order recorded', width: 10 }],
+      rows: summaryRows },
+    { name: 'All picks', columns: pickCols, rows: drafts.flatMap(pickRows) },
+  ];
+  if (perDraft) {
+    for (const s of drafts) {
+      const d = s.draft;
+      sheets.push({
+        name: `${d.season} ${d.kind === 'playoff' ? 'Playoffs' : 'Season'}${/round|final/i.test(d.name) ? ` ${d.name.replace(/^.*?—\s*/, '')}` : ''}`,
+        before: [[cell.title(d.name)],
+          [`Season ${d.season} · ${d.kind === 'playoff' ? 'playoff draft' : 'season draft'} · ${d.order_type} order${d.source === 'import' ? ' · imported from the Ticket Tracker' : ''}${d.completed_at ? ` · completed ${new Date(d.completed_at).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })}` : ''}`],
+          [`Draft order: ${s.order.map(o => `${o.position}. ${names[o.user_id] || o.display_name}`).join('   ')}`],
+          ...(d.notes ? d.notes.split('\n').map(l => [l]) : []), []],
+        columns: pickCols, rows: pickRows(s),
+      });
+    }
+  }
+  return { buffer: buildXlsx(sheets), drafts };
+}
+
+// Download completed drafts as an Excel workbook: ?drafts=all or ?drafts=1,2,3 ; &sheets=0 to skip per-draft sheets.
+app.get('/api/export.xlsx', auth, (req, res) => {
+  const complete = db.prepare("SELECT id FROM drafts WHERE status = 'complete'").all().map(r => r.id);
+  const wanted = String(req.query.drafts || 'all');
+  const ids = wanted === 'all' ? complete : [...new Set(wanted.split(',').map(Number))].filter(id => complete.includes(id));
+  if (!ids.length) fail(400, 'Choose at least one completed draft');
+  const { buffer, drafts } = exportWorkbook(ids, req.query.sheets !== '0');
+  const seasons = [...new Set(drafts.map(s => s.draft.season))];
+  const label = wanted === 'all' ? 'all-drafts' : seasons.length === 1 ? (drafts.length === 1 ? `${seasons[0]}-${drafts[0].draft.kind}` : seasons[0]) : `${drafts.length}-drafts`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="Leafs-Ticket-Draft-${label.replace(/[^\w.-]/g, '-')}.xlsx"`);
+  res.send(buffer);
+});
+
 app.get('/api/history/summary', auth, (_req, res) => {
   res.json(db.prepare(`
     SELECT d.id AS draft_id, d.name, d.season, d.kind, d.status, d.source, p.owner_id AS user_id,

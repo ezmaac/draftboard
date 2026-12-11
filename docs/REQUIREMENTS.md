@@ -2,7 +2,7 @@
 
 > **Purpose of this document.** A complete, self-contained specification for (re)building the Leafs Ticket Draft web application. Give it to an AI coding assistant (Claude Code, Antigravity, etc.) or a developer, together with the data files listed in §14, and ask them to build the app. It describes *what* the app must do and the decisions already made, plus the reference architecture of the current build.
 >
-> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-10 (Resend email for Railway; sign-in protection, reminders, tests).
+> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-11 (Excel export of completed drafts).
 
 ---
 
@@ -166,8 +166,8 @@ Navigation (top bar): **Drafts · History · Trades · Partners** (commissioner 
    - Tap/click selects; double-click or the Draft button opens a confirmation ("Lock it in"). Esc clears selection.
    - Ticker of the last 15 picks with times (desktop).
    - ⚙ Commissioner controls sheet (§3.7). Browser tab title shows "🍁 YOUR PICK" when on the clock; toast + beep when you go on the clock.
-7. **History** — header with **Import past drafts** (commissioner). **All-time**: per partner total games, Saturdays, Fri–Sun; season-by-season table (games and value per partner, completed season drafts, after trades; "order not recorded" flag). **All drafts** list.
-8. **Draft results** — notes (freebie, spreadsheet notes, order origin), draft order, one panel per partner (games/picks, Fri–Sun, value, avg pick, longest; list of games with **pick # and ticket cost**, ⇄ via trade), **Results by round** grid (only when order recorded and each partner has ≤1 pick per round), **Pick log** (or "Games by date" when order unknown): #, Rd.Pick (regular rounds only), partner (and "entered by commissioner"), game, price, time taken, picked at; **Not drafted** list.
+7. **History** — header with **⬇ Export to Excel** (everyone; see §6.4) and **Import past drafts** (commissioner). **All-time**: per partner total games, Saturdays, Fri–Sun; season-by-season table (games and value per partner, completed season drafts, after trades; "order not recorded" flag). **All drafts** list.
+8. **Draft results** — **⬇ Export to Excel** button (completed drafts) for just this draft; notes (freebie, spreadsheet notes, order origin), draft order, one panel per partner (games/picks, Fri–Sun, value, avg pick, longest; list of games with **pick # and ticket cost**, ⇄ via trade), **Results by round** grid (only when order recorded and each partner has ≤1 pick per round), **Pick log** (or "Games by date" when order unknown): #, Rd.Pick (regular rounds only), partner (and "entered by commissioner"), game, price, time taken, picked at; **Not drafted** list.
 9. **Import past drafts** (commissioner) — **Ticket Tracker history** panel (map spreadsheet names Q/Abela/Pope to accounts; table of seasons with picks, order, recorded?, notes; import selected; optional re-import) and **single CSV import**.
 10. **Trades** — propose (draft, partner, two checklists of upcoming games with values, message, live value summary), open requests (accept/decline/withdraw), trade history.
 11. **Partners** (commissioner) — an **Email notifications** panel (status, sender, link base, Send test email to me); note that several commissioners are allowed (at least one); table: partner, username, email, drafts count, role, status; actions Activate/Deactivate, Make/Remove commissioner, Reset password (shows a copyable link; also emailed if possible), Delete. Removed profiles listed.
@@ -196,6 +196,15 @@ Converts the partners' workbook (one worksheet per season, 2002-03 → 2026-27) 
 - Manifest per season: sheet, season, round-1 order, counts, ticket values, freebie, pick_order_recorded, report notes, file, picks, unassigned.
 
 The app's **bundled history import** reads the manifest, imports chosen seasons as completed `import` drafts named `<season> Season Draft`, with notes built from the manifest (order not recorded, freebie, spreadsheet notes, source sheet). Already-imported seasons are skipped unless "re-import" is ticked (which replaces them). Trades are allowed from imported drafts (past games are blocked anyway).
+
+### 6.4 Excel export (`src/xlsx.js`, `GET /api/export.xlsx`)
+- **Who/what:** any logged-in partner; **completed drafts only** (season and playoff, app-run and imported). `?drafts=all` or `?drafts=<id>,<id>…` (unfinished ids are ignored; none left → 400). `&sheets=0` omits the per-draft sheets. Response is an `.xlsx` attachment named `Leafs-Ticket-Draft-<all-drafts | <season>-<kind> | <season> | N-drafts>.xlsx`.
+- **UI:** History → **Export to Excel** opens a dialog listing completed drafts grouped by season, all ticked, with Select all / Clear, a live "N of M selected" count, and "Add a sheet for each draft" (default on); a draft's results page has an **Export to Excel** button for that draft. The browser downloads the file.
+- **Workbook** (newest season first):
+  1. **Summary** — title + export note (time, draft count, value meaning), then one row per draft × partner: Season, Draft, Draft type, Partner, Draft slot, Games held (after trades), Picks made, Fri–Sun games, Saturdays, Ticket value (pair price; single seats half; blank if no prices), Avg pick time, Longest pick, Traded in, Traded away, Pick order recorded.
+  2. **All picks** — one row per pick and per undrafted game across all chosen drafts: Season, Draft, Draft type, Pick #, Round, Pick in round (blank when order not recorded), Drafted by, Current holder, Game date, Day, Start, Opponent (city + name), Game type, Playoff round, Playoff game, Seat (Pair / Seat 1/2), Price (pair), Value, Time taken, Picked at (Toronto time), Notes (game notes; "traded"; "entered by commissioner"; undrafted → Drafted by "(not drafted)").
+  3. **One sheet per draft** (optional) named e.g. "2026-27 Season" / "2026-27 Playoffs Rounds 1–3" — title, details line, draft order, notes, then the All-picks columns for that draft.
+- **Format:** real Excel types — dates (`yyyy-mm-dd`), money (`$#,##0`), durations (`[h]:mm:ss`, whole seconds for averages), date-times; bold white-on-Leafs-blue header row, frozen header, auto-filter, column widths at least the header width; sheet names ≤31 chars, illegal characters replaced, de-duplicated. Built without dependencies: XML parts zipped with zlib (deflate, `zlib.crc32`).
 
 ## 7. Teams and colours
 
@@ -256,7 +265,7 @@ Tiles use the team's main colour, a stripe in the second colour and the given te
 - **Sign-in protection** (`src/ratelimit.js`, in-memory per process): wrong passwords — 8 per IP+username and 30 per IP per 15 min; failed sign-ups (wrong invite code) — 10 per IP per hour; password-reset requests — 5 per IP per hour; bad reset links — 10 per IP per 15 min. Over the limit → HTTP 429 with `Retry-After` and "Too many attempts — please wait N minutes and try again". A successful login clears that username's count. Uses the client IP from the proxy (`trust proxy`).
 - **Auth:** scrypt password hashes (random salt); session token in `sessions` table; cookie `sid` HttpOnly, SameSite=Lax, 30 days, `Secure` behind HTTPS (`trust proxy`).
 - **Live updates:** Server-Sent Events at `/api/events/:key` (`key` = draft id, `home`, or `trades`); events `update` (refetch) and `presence` (`{online:[userIds]}`); 25s keep-alive pings. Clients refetch state on `update`.
-- **Files:** `server.js` (routes and draft/trade logic), `src/db.js` (schema + additive migrations), `src/schedule.js` (CSV parsing, sample schedule), `src/teams.js` (teams, colours, lookup), `src/suggest.js` (preferences + scoring), `src/mail.js`, `src/ratelimit.js` (sign-in limits), `src/reminders.js` (reminder timing), `test/` (automated tests), `tools/convert_ticket_tracker.py`, `schedules/*.csv`, `history/*`.
+- **Files:** `server.js` (routes and draft/trade logic), `src/db.js` (schema + additive migrations), `src/schedule.js` (CSV parsing, sample schedule), `src/teams.js` (teams, colours, lookup), `src/suggest.js` (preferences + scoring), `src/mail.js`, `src/ratelimit.js` (sign-in limits), `src/reminders.js` (reminder timing), `src/xlsx.js` (Excel writer), `test/` (automated tests), `tools/convert_ticket_tracker.py`, `schedules/*.csv`, `history/*`.
 - **Robustness details:** route-sequence guard so a slow page never draws over a newer one; popups close on navigation; live-update listeners torn down on navigation; transactions (`BEGIN IMMEDIATE`) around picks, trades, imports.
 
 ### 10.1 Data model (SQLite)
@@ -275,6 +284,7 @@ Email (commissioner): `GET mail/status`, `POST mail/test`.
 Partners (commissioner): `GET users` (any user), `PUT users/:id` {active, is_admin}, `DELETE users/:id`, `POST users/:id/reset-link`.
 Reference: `GET teams`, `GET schedules`, `POST schedule/preview` {source bundled|csv|none|sample}.
 Drafts: `GET drafts`, `POST drafts` (season: games; playoff: rounds + playoff_order), `GET drafts/next-order`, `GET drafts/playoff-prior?season=&before=`, `GET drafts/:id`, `GET drafts/:id/suggestion`, `DELETE drafts/:id`, `POST drafts/:id/start | pick {game_id} | pause | undo | nudge | control {action: reset_clock|restart|reset} | timeout {action: start|end}`, `PUT drafts/:id/settings {timeout_secs, warn_secs, remind_secs}`, `PUT drafts/:id/order {user_ids, playoff_order}`, `POST drafts/:id/games`, `PUT/DELETE drafts/:id/games/:gid`.
+Export: `GET export.xlsx?drafts=all|ids&sheets=0`.
 History: `POST drafts/import`, `GET/POST history/bundled`, `GET history/summary`.
 Trades: `GET trades[?draft_id]`, `POST trades`, `POST trades/:id/accept|decline|cancel`.
 Live: `GET events/:key` (SSE).
@@ -325,6 +335,7 @@ A rebuild is complete when all of these work:
 14. **Sign-in protection:** the 9th wrong password for a username within 15 minutes gets "Too many attempts" (other usernames unaffected); the 6th reset-link request in an hour is refused.
 15. **Automatic reminders:** with reminders on, the partner on the clock gets a reminder each interval, at most 3 per pick, none during a time out, none once turned off; email drafts default to every 12 hours, live drafts to off.
 16. `npm test` passes.
+17. **Excel export:** History → Export to Excel downloads an `.xlsx` that opens in Excel/LibreOffice with Summary, All picks and one sheet per chosen draft; choosing specific drafts (and unticking per-draft sheets) narrows it; a results page exports just that draft; 2026-27 values match the Ticket Tracker ($3,732 / $3,708 / $3,940).
 
 ## 14. Data files to supply with this document
 - `schedules/TML_2026-2027.csv` — official 2026-27 home schedule (Type, Month, Day, Date, Team, Time, Price, TimeStamp, …).

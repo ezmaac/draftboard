@@ -1277,7 +1277,8 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
     const tot = uid => seasonRows.filter(r => r.user_id === uid).reduce((a, r) => ({ games: a.games + r.games, value: a.value + (r.value || 0), weekend: a.weekend + r.weekend, saturday: a.saturday + r.saturday }), { games: 0, value: 0, weekend: 0, saturday: 0 });
     $app.innerHTML = `
       <div class="page" style="max-width:1200px">
-        <div class="row spread" style="margin-bottom:14px"><h1 style="margin:0">Draft history</h1>${state.me.is_admin ? '<a class="btn primary" href="#/import">Import past drafts</a>' : ''}</div>
+        <div class="row spread" style="margin-bottom:14px"><h1 style="margin:0">Draft history</h1>
+          <div class="row">${list.some(d => d.status === 'complete') ? '<button class="btn" id="exportBtn">⬇ Export to Excel</button>' : ''}${state.me.is_admin ? '<a class="btn primary" href="#/import">Import past drafts</a>' : ''}</div></div>
         ${partnerIds.length ? `
         <div class="panel">
           <h2>All-time</h2>
@@ -1308,6 +1309,38 @@ const [allUsers, files, rot] = await Promise.all([api('GET', '/api/users'), api(
             </div>`).join('') : '<p class="muted">No drafts with picks yet.</p>'}
         </div>
       </div>`;
+    $app.querySelector('#exportBtn')?.addEventListener('click', () => exportDialog(drafts));
+  }
+
+  /** Download completed drafts as an Excel workbook (the browser saves the file). */
+  function downloadExport(ids, perDraft) {
+    const q = `drafts=${ids === 'all' ? 'all' : ids.join(',')}${perDraft ? '' : '&sheets=0'}`;
+    const a = document.createElement('a');
+    a.href = `/api/export.xlsx?${q}`; a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Preparing your Excel file…');
+  }
+
+  function exportDialog(drafts) {
+    const done = drafts.filter(d => d.status === 'complete').sort((a, b) => b.season.localeCompare(a.season) || b.id - a.id);
+    const seasons = [...new Set(done.map(d => d.season))];
+    modal(`<h2>⬇ Export to Excel</h2>
+      <p class="muted small">Choose the completed drafts to include. The file has a <b>Summary</b> sheet (each partner per draft), an <b>All picks</b> sheet you can sort and filter, and optionally one sheet per draft.</p>
+      <div class="row" style="margin-bottom:8px"><button class="btn sm" id="exAll">Select all</button><button class="btn sm" id="exNone">Clear</button><span class="muted small" id="exCount"></span></div>
+      <div class="export-list">${seasons.map(season => `<div class="ex-season"><b>${esc(season)}</b>${done.filter(d => d.season === season).map(d => `
+        <label><input type="checkbox" value="${d.id}" checked> ${esc(d.name)} <span class="muted small">${d.kind === 'playoff' ? 'playoffs' : 'season'} · ${d.pick_count} picks${d.source === 'import' ? ' · imported' : ''}</span></label>`).join('')}</div>`).join('')}</div>
+      <label class="toggle" style="display:flex;gap:8px;color:var(--text);margin:12px 0"><input type="checkbox" id="exSheets" checked> Add a sheet for each draft</label>
+      <div class="row"><button class="btn primary" id="exGo">Download .xlsx</button><button class="btn" data-close>Cancel</button></div>`, ($m, close) => {
+      const boxes = () => [...$m.querySelectorAll('.export-list input')];
+      const count = () => { const n = boxes().filter(b => b.checked).length; $m.querySelector('#exCount').textContent = `${n} of ${done.length} selected`; $m.querySelector('#exGo').disabled = !n; };
+      $m.querySelector('#exAll').onclick = () => { boxes().forEach(b => (b.checked = true)); count(); };
+      $m.querySelector('#exNone').onclick = () => { boxes().forEach(b => (b.checked = false)); count(); };
+      $m.querySelector('.export-list').onchange = count; count();
+      $m.querySelector('#exGo').onclick = () => {
+        const ids = boxes().filter(b => b.checked).map(b => Number(b.value));
+        downloadExport(ids.length === done.length ? 'all' : ids, $m.querySelector('#exSheets').checked); close();
+      };
+    });
   }
 
   async function viewHistory(id) {
@@ -1344,7 +1377,7 @@ const [s, trades] = await Promise.all([api('GET', `/api/drafts/${id}`), api('GET
 
     $app.innerHTML = `
       <div class="page" style="max-width:1300px">
-        <div class="row spread"><h1 style="margin:0">${esc(d.name)}</h1><a class="btn" href="#/board/${d.id}">Open board</a></div>
+        <div class="row spread"><h1 style="margin:0">${esc(d.name)}</h1><div class="row">${d.status === 'complete' ? `<button class="btn" id="exportOne">⬇ Export to Excel</button>` : ''}<a class="btn" href="#/board/${d.id}">Open board</a></div></div>
         <p class="muted">${esc(d.season)} · <span class="pill ${d.status}">${d.status}</span> · ${d.kind === 'playoff' ? 'playoffs, single seats' : 'season, pairs'} · ${d.order_type} order ·
           ${imported ? 'imported from spreadsheet' : d.started_at ? `started ${fmtWhen(d.started_at)}` : 'not started'}${duration ? ` · took ${fmtDur(duration)}` : ''}</p>
 
@@ -1392,6 +1425,7 @@ const [s, trades] = await Promise.all([api('GET', `/api/drafts/${id}`), api('GET
         </div>
         ${undrafted.length && d.status === 'complete' ? `<div class="panel"><h2>Not drafted</h2><ul class="mini-list">${undrafted.map(g => `<li><span>${esc(gameName(g))}</span><span>${esc(g.notes)}</span></li>`).join('')}</ul></div>` : ''}
       </div>`;
+    $app.querySelector('#exportOne')?.addEventListener('click', () => downloadExport([d.id], true));
   }
 
   // ------------------------------------------------------------ trades

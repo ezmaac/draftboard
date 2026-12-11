@@ -8,6 +8,8 @@ const { findTeam, TEAMS } = require('../src/teams');
 const { cleanPrefs, hasPrefs, suggest } = require('../src/suggest');
 const { reminderDue, cleanRemindSecs, defaultRemindSecs, MAX_REMINDERS } = require('../src/reminders');
 const { Limiter } = require('../src/ratelimit');
+const { buildXlsx, colName, safeSheetNames, excelDate } = require('../src/xlsx');
+const { readZip } = require('./helpers');
 
 test('bundled 2026-27 schedule parses to 42 home games with prices', () => {
   const csv = fs.readFileSync(path.join(__dirname, '..', 'schedules', 'TML_2026-2027.csv'), 'utf8');
@@ -78,4 +80,21 @@ test('rate limiter blocks after the limit and resets', () => {
   assert.equal(lim.blockedFor('k', now + 61000), 0);   // window passed
   lim.hit('k', now); lim.hit('k', now); lim.hit('k', now); lim.reset('k');
   assert.equal(lim.blockedFor('k', now), 0);
+});
+
+test('xlsx helpers: column letters, safe unique sheet names, Excel dates', () => {
+  assert.deepEqual([0, 25, 26, 27, 701].map(colName), ['A', 'Z', 'AA', 'AB', 'ZZ']);
+  assert.deepEqual(safeSheetNames(['2026-27 Season', '2026-27 Season', 'a/b:c*?[x]']), ['2026-27 Season', '2026-27 Season (2)', 'a-b-c---x-']);
+  assert.ok(safeSheetNames(['x'.repeat(40)])[0].length <= 31);
+  assert.equal(excelDate('1900-03-01'), 61);          // Excel's well-known serial for 1900-03-01
+  assert.equal(excelDate('2026-11-07'), 46333);
+});
+
+test('xlsx: valid zip with the expected parts, cells escaped', () => {
+  const buf = buildXlsx([{ name: 'Data', columns: [{ header: 'Name' }, { header: 'Price' }], rows: [['Tom & Jerry <3', { v: 404, s: 'money' }]] }]);
+  const files = readZip(buf);
+  for (const part of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml']) assert.ok(files[part], part);
+  assert.match(files['xl/worksheets/sheet1.xml'], /Tom &amp; Jerry &lt;3/);
+  assert.match(files['xl/worksheets/sheet1.xml'], /<c r="B2" s="3"><v>404<\/v>/);
+  assert.match(files['xl/workbook.xml'], /<sheet name="Data"/);
 });

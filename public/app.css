@@ -482,3 +482,9 @@ body.in-timeout .board .card:not(.taken):hover { transform: none; box-shadow: no
 
 code.env-on { color: #8ff0b6; }
 code.env-off { color: var(--muted); }
+
+/* ---------- Excel export */
+.export-list { max-height: 45vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.export-list .ex-season { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.export-list .ex-season:last-child { border-bottom: 0; }
+.export-list label { display: flex; gap: 8px; align-items: baseline; color: var(--text); font-size: .95rem; font-weight: 500; margin: 4px 0 0 4px; }

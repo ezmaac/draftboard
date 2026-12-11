@@ -1,6 +1,6 @@
 # 🍁 Leafs Ticket Draft — Walkthrough Script
 
-*A script for introducing the app to the ticket partners, screen by screen. About 25–30 minutes. Last updated: 2026-12-10.*
+*A script for introducing the app to the ticket partners, screen by screen. About 25–30 minutes. Last updated: 2026-12-11.*
 
 **How to use this:** read the **🗣 Say** lines (in your own words), do the **👉 Do** steps on your screen, and pause at **❓ Ask** points. Share your screen on a call, or sit together with a laptop and phones.
 
@@ -148,6 +148,9 @@
 - "Open any draft: the order, each person's games with **pick number and ticket cost**, the round-by-round grid, and the full pick log with times."
 - "For many older seasons the spreadsheet didn't record the pick order, so those show games by date. 2002-03 did — that was the 3/8-shares year."
 - "Ticket value matches the spreadsheet; I also fixed a few spreadsheet quirks during the import."
+- "And if you want it in a spreadsheet: **Export to Excel** — pick any years, or all of them, and you get a summary, every pick in one filterable table, and a sheet per draft."
+
+👉 **Do:** Click **⬇ Export to Excel**, leave everything ticked, **Download .xlsx**, and open the file to show the Summary and All picks sheets.
 
 ---
 
