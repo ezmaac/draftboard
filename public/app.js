@@ -311,7 +311,7 @@
     const el = $app.querySelector('#mailPanel');
     if (seq !== routeSeq || !el || !st) return;
     el.innerHTML = `<h2>Email notifications</h2>
-      ${st.enabled ? `<p>✅ Sending via <b>${st.provider === 'resend' ? 'Resend' : 'SMTP (Gmail)'}</b> from <b>${esc(st.from)}</b>${st.reply_to ? `; replies go to <b>${esc(st.reply_to)}</b>` : ''}. Links in emails point to <code>${esc(st.app_url)}</code>.</p>`
+      ${st.enabled ? `<p>✅ Sending via <b>${st.provider === 'resend' ? 'Resend' : 'SMTP (Gmail)'}</b> from <b>${esc(st.from)}</b>${st.reply_to ? `; replies go to <b>${esc(st.reply_to)}</b>` : ''}. Links in emails point to <code>${esc(st.app_url)}</code>.</p>${st.app_url_source !== 'setting' ? `<p class="error small">⚠️ <code>APP_URL</code> isn't set, so email links ${st.app_url_source === 'learned' ? 'use the address partners are visiting from' : 'point to <b>localhost</b> and won’t work for partners'}. Set <code>APP_URL=https://ticketdraft.ca</code> in Railway → Variables, then Deploy.</p>` : ''}`
         : `<p>⚠️ Not set up — emails are only written to the server log. On Railway set <code>RESEND_API_KEY</code> (see the README, “Email notifications”); on your own computer Gmail’s <code>SMTP_USER</code>/<code>SMTP_PASS</code> also work.</p>`}
       ${st.detected ? `<p class="small muted">Settings this server can see:
         ${Object.entries(st.detected.set).map(([k, v]) => `<code class="${v ? 'env-on' : 'env-off'}">${v ? '✓' : '✗'} ${esc(k)}</code>`).join(' ')}

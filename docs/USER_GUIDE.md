@@ -1,6 +1,6 @@
 # 🍁 Leafs Ticket Draft — User Guide
 
-*For the ticket partners. Last updated: 2026-12-11.*
+*For the ticket partners. Last updated: 2026-12-12.*
 
 Leafs Ticket Draft is our private website for splitting the Maple Leafs season tickets. It replaces the Ticket Tracker spreadsheet: we draft games on a shared board, trade afterwards, and keep every year's results back to 2002-03.
 
@@ -247,7 +247,7 @@ Tip: add the site to your home screen (Share → Add to Home Screen) for one-tap
 - **Games…** — fill in dates, times, opponents, prices and notes; add a game; remove an unpicked one before the draft starts.
 
 ### Partners (menu → Partners)
-**Email notifications:** the panel at the bottom shows whether email is set up and which service and address it sends from (**notifications@ticketdraft.ca** via Resend; replies go to TicketTracker.Notification@gmail.com). Tap **Send test email to me** to check it works — it shows ✅ or the reason it failed. If it says "Not set up", the panel lists which email settings the server can see (✓ found / ✗ missing) and points out misspelled names — see the README's "Still says Not set up?" checklist. Setting it up is a one-time server step (see the README, "Email notifications").
+**Email notifications:** the panel at the bottom shows whether email is set up and which service and address it sends from (**notifications@ticketdraft.ca** via Resend; replies go to TicketTracker.Notification@gmail.com). Tap **Send test email to me** to check it works — it shows ✅ or the reason it failed. If it says "Not set up", the panel lists which email settings the server can see (✓ found / ✗ missing) and points out misspelled names. It also shows where links in emails point and warns if `APP_URL` isn't set (it should be `https://ticketdraft.ca`) — see the README's "Still says Not set up?" checklist. Setting it up is a one-time server step (see the README, "Email notifications").
 
 **More than one commissioner:** use **Make commissioner** to add a backup who can run the draft if you're away — they get all the same controls. There must always be at least one commissioner.
 

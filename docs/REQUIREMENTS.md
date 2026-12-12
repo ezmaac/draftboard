@@ -2,7 +2,7 @@
 
 > **Purpose of this document.** A complete, self-contained specification for (re)building the Leafs Ticket Draft web application. Give it to an AI coding assistant (Claude Code, Antigravity, etc.) or a developer, together with the data files listed in §14, and ask them to build the app. It describes *what* the app must do and the decisions already made, plus the reference architecture of the current build.
 >
-> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-11 (Excel export of completed drafts).
+> **Keep this document current.** Every change to the app's behaviour must be reflected here (see `CLAUDE.md`). Last updated: 2026-12-12 (email links use APP_URL or the learned public address).
 
 ---
 
@@ -295,7 +295,7 @@ Live: `GET events/:key` (SSE).
 | `PORT` | 3000 | HTTP port |
 | `INVITE_CODE` | `goleafsgo` | Sign-up code (change it) |
 | `DB_FILE` | `data/draftboard.db` | SQLite file |
-| `APP_URL` | `http://localhost:PORT` | Public URL for email links |
+| `APP_URL` | learned public address, else `http://localhost:PORT` | Public URL for email links (live: `https://ticketdraft.ca`). If unset, the server uses the origin (`protocol://hostname`, honouring the proxy's forwarded headers) of **logged-in** requests only — so logged-out requests can't plant a fake address in password-reset links — and the email panel warns that `APP_URL` isn't set |
 | `RESEND_API_KEY` | — | Resend API key; if set, email goes via Resend |
 | `MAIL_REPLY_TO` | — | Reply-to address (e.g. TicketTracker.Notification@gmail.com) |
 | `SMTP_USER` | — | SMTP sending account (e.g. TicketTracker.Notification@gmail.com) |

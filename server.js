@@ -99,6 +99,9 @@ app.use((req, _res, next) => {
   next();
 });
 
+// Logged-in visits tell us the site's public address (fallback for email links when APP_URL isn't set).
+app.use((req, _res, next) => { if (req.user) mail.learnOrigin(`${req.protocol}://${req.hostname}`); next(); });
+
 const auth = (req, _res, next) => (req.user ? next() : next(new HttpError(401, 'Please log in')));
 const admin = (req, _res, next) => (req.user?.is_admin ? next() : next(new HttpError(403, 'Commissioner only')));
 
@@ -331,7 +334,7 @@ function createResetLink(userId) {
   db.prepare('DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?').run(userId, Date.now());
   db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(sha256(token), userId, Date.now() + RESET_HOURS * 3600000);
-  return `${mail.APP_URL}/#/reset/${token}`;
+  return `${mail.appUrl()}/#/reset/${token}`;
 }
 
 // Always answers the same way so it can't be used to discover accounts.

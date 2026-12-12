@@ -1,6 +1,6 @@
 # Leafs Ticket Draft — Architecture Overview
 
-*A plain-language summary of how the app is built, how its data is managed, and how the live site at **ticketdraft.ca** is put together. Last updated: 2026-12-11.*
+*A plain-language summary of how the app is built, how its data is managed, and how the live site at **ticketdraft.ca** is put together. Last updated: 2026-12-12.*
 
 > Keep this document current: any change to the app's components, data storage, dependencies, hosting or live-update approach must be reflected here (see `CLAUDE.md`). For full technical detail see §10 of [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
@@ -78,7 +78,7 @@ The app at **https://ticketdraft.ca** is built from a handful of outside service
 | ticketdraft.ca doesn't load | Railway (is the service running? did the last deploy fail?) then Cloudflare DNS |
 | Data disappeared after a deploy | Railway volume: is it attached and mounted at `/data` (or does `DB_FILE` match)? Restore from a volume backup |
 | Emails stopped / test email fails | Partners → Email notifications (shows Resend's exact error), then Resend dashboard (domain still verified? key still valid? daily limit?) |
-| Links in emails go to the wrong address | `APP_URL` variable on Railway |
+| Links in emails go to the wrong address (e.g. localhost) | `APP_URL` variable on Railway must be `https://ticketdraft.ca` (then Deploy). If it's missing, the app falls back to the address partners visit and the Email notifications panel shows a warning |
 | A setting change didn't take effect | Railway shows a pending change — click **Deploy** |
 
 ## 1. Front end — runs in the browser

@@ -17,7 +17,18 @@ const SMTP_USER = (process.env.SMTP_USER || '').trim();
 const SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp.gmail.com';
 const SMTP_PORT = Number(process.env.SMTP_PORT) || 465;
-const APP_URL = (process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+// Address used for links in emails. Set APP_URL (e.g. https://ticketdraft.ca). If it's missing, the app uses
+// the address logged-in partners reach it at (see learnOrigin); only as a last resort localhost.
+const APP_URL_SETTING = (process.env.APP_URL || '').trim().replace(/\/$/, '');
+const LOCAL_URL = `http://localhost:${process.env.PORT || 3000}`;
+let learnedOrigin = null;
+/** Remember the public address partners use (called only for logged-in requests, so it can't be spoofed by outsiders). */
+function learnOrigin(origin) {
+  if (APP_URL_SETTING || !origin || /^https?:\/\/(localhost|127\.|\[::1\])/i.test(origin)) return;
+  learnedOrigin = origin.replace(/\/$/, '');
+}
+const appUrl = () => APP_URL_SETTING || learnedOrigin || LOCAL_URL;
+const appUrlSource = () => (APP_URL_SETTING ? 'setting' : learnedOrigin ? 'learned' : 'default');
 
 const provider = RESEND_API_KEY ? 'resend' : (SMTP_URL || (SMTP_USER && SMTP_PASS)) ? 'smtp' : null;
 const FROM = process.env.MAIL_FROM
@@ -48,7 +59,7 @@ async function sendViaResend(to, subject, text) {
 /** Send an email; never throws. Returns { ok, error? }. */
 async function send(to, subject, text, path = '/') {
   if (!to) return { ok: false, error: 'No email address' };
-  const body = `${text}\n\n${APP_URL}/#${path}\n\n— Leafs Ticket Draft`;
+  const body = `${text}\n\n${appUrl()}/#${path}\n\n— Leafs Ticket Draft`;
   if (!provider) { console.log(`[mail:not-configured] to=${to} subject="${subject}"\n${body}\n`); return { ok: false, error: 'Email is not configured on the server' }; }
   try {
     if (provider === 'resend') await sendViaResend(to, subject, body);
@@ -69,6 +80,6 @@ function detected() {
 }
 
 /** How mail is sent (no secrets) — shown to commissioners. */
-const status = () => ({ enabled: !!provider, provider, from: provider ? FROM : null, reply_to: provider ? REPLY_TO : null, app_url: APP_URL, detected: detected() });
+const status = () => ({ enabled: !!provider, provider, from: provider ? FROM : null, reply_to: provider ? REPLY_TO : null, app_url: appUrl(), app_url_source: appUrlSource(), detected: detected() });
 
-module.exports = { send, status, enabled: !!provider, APP_URL };
+module.exports = { send, status, enabled: !!provider, appUrl, learnOrigin };

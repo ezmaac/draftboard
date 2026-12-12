@@ -241,6 +241,33 @@ describe('Excel export', () => {
   });
 });
 
+describe('links in emails', () => {
+  let app, box, boss;
+  before(async () => {
+    box = await startMailSink();
+    app = await startServer({ APP_URL: '', SMTP_USER: 'x@gmail.com', SMTP_PASS: 'y', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(box.port) });
+    boss = client(app.url); await boss.signup('boss', 'Boss');
+  });
+  after(async () => { await app?.stop(); box?.close(); });
+  const visit = (headers) => fetch(`${app.url}/api/me`, { headers });
+
+  it('without APP_URL, uses the address logged-in partners visit — never one from a logged-out request', async () => {
+    assert.equal((await boss.get('/api/mail/status')).app_url_source, 'default');
+    await visit({ 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'evil.example' });          // not logged in: ignored
+    assert.match((await boss.get('/api/mail/status')).app_url, /localhost/);
+    await visit({ Cookie: boss.cookie(), 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'ticketdraft.ca' });
+    const st = await boss.get('/api/mail/status');
+    assert.equal(st.app_url, 'https://ticketdraft.ca');
+    assert.equal(st.app_url_source, 'learned');
+    await boss.post('/api/mail/test');
+    assert.match(box.messages.at(-1), /https:\/\/ticketdraft\.ca\/#\//);
+  });
+
+  it('APP_URL, when set, always wins', async () => {
+    assert.equal((await mark.get('/api/mail/status')).app_url_source, 'setting');
+  });
+});
+
 describe('email via Resend', () => {
   let rs, app, admin;
   before(async () => {

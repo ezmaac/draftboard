@@ -45,7 +45,7 @@ Settings are environment variables. The easiest way to set them on your computer
 | `PORT` | `3000` | HTTP port |
 | `INVITE_CODE` | `goleafsgo` | Code needed to sign up. **Change it** (see below). |
 | `DB_FILE` | `data/draftboard.db` | SQLite database file |
-| `APP_URL` | `http://localhost:PORT` | Public URL, used for links in emails |
+| `APP_URL` | the address logged-in partners visit (e.g. https://ticketdraft.ca), else `http://localhost:PORT` | Public URL used for links in emails — **set it** (`https://ticketdraft.ca` on Railway). If missing, the Partners → Email notifications panel shows a warning |
 | `RESEND_API_KEY` | *(unset)* | **Resend** API key — the way to send email on Railway (used first if set) |
 | `MAIL_FROM` | Resend: `Leafs Ticket Draft <notifications@ticketdraft.ca>`; SMTP: `Leafs Ticket Draft <SMTP_USER>` | Sender name/address shown in emails (with Resend it must be on your verified domain) |
 | `MAIL_REPLY_TO` | *(unset)* | Where replies go, e.g. `TicketTracker.Notification@gmail.com` |
